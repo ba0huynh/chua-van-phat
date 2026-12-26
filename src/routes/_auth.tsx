@@ -6,7 +6,7 @@ export const Route = createFileRoute("/_auth")({ component: AuthLayout });
 
 function AuthLayout() {
 	return (
-		<div className="grid min-h-dvh md:grid-cols-[2fr_3fr]">
+		<div className="grid min-h-dvh grid-rows-[auto_1fr] md:grid-cols-[2fr_3fr] md:grid-rows-1">
 			<div className="flex items-end bg-primary px-6 py-5 text-primary-foreground md:p-12">
 				<p className="text-2xl leading-tight font-extrabold text-balance md:text-5xl md:leading-tight">
 					{APP_NAME}

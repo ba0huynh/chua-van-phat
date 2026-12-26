@@ -111,7 +111,7 @@ export function RotationOrder({
 				}}
 			>
 				<SortableContext items={people} strategy={verticalListSortingStrategy}>
-					<ol className="mt-3 grid gap-1">
+					<ol className="mt-3 grid grid-cols-1 gap-1">
 						{people.map((person, index) => (
 							<RotationRow
 								key={person.id}

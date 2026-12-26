@@ -173,16 +173,14 @@ export function DutyCalendar({
 									{shift.previousName && (
 										<span
 											className={cn(
-												"block text-xs leading-4 md:truncate",
+												"block text-xs leading-4",
 												!selected && "text-muted-foreground",
 											)}
 										>
 											<Name full={shift.previousName} /> →
 										</span>
 									)}
-									<span className="block md:truncate">
-										<Name full={shift.name} />
-									</span>
+									<Name full={shift.name} />
 								</span>
 							)}
 						</>

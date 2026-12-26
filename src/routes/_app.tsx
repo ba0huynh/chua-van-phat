@@ -30,7 +30,7 @@ export const Route = createFileRoute("/_app")({
 const nav =
 	"fixed inset-x-0 bottom-0 z-20 flex h-(--tab-bar) border-t bg-card pb-[env(safe-area-inset-bottom)] text-foreground sm:static sm:h-auto sm:gap-6 sm:border-0 sm:bg-transparent sm:pb-0 sm:text-primary-foreground";
 const navLink =
-	"flex flex-1 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent text-xs font-medium text-muted-foreground data-[status=active]:border-primary data-[status=active]:text-primary sm:flex-row sm:border-t-0 sm:border-b-2 sm:py-1 sm:text-sm sm:text-primary-foreground/80 sm:hover:text-primary-foreground sm:data-[status=active]:border-saffron sm:data-[status=active]:text-primary-foreground";
+	"flex flex-1 flex-col items-center justify-center gap-0.5 border-t-2 border-transparent text-xs font-medium text-muted-foreground data-[status=active]:border-primary data-[status=active]:text-primary sm:flex-none sm:flex-row sm:border-t-0 sm:border-b-2 sm:py-1 sm:text-sm sm:text-primary-foreground/80 sm:hover:text-primary-foreground sm:data-[status=active]:border-saffron sm:data-[status=active]:text-primary-foreground";
 const navIcon = "size-5 sm:hidden";
 
 function AppLayout() {

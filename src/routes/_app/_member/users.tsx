@@ -276,7 +276,7 @@ function EditUserForm({
 }
 
 function AddUserForm() {
-	const switchId = useId();
+	const hintId = useId();
 	const [withAccount, setWithAccount] = useState(false);
 	const [role, setRole] = useState<Role>("user");
 	const { save, isPending, error } = useUserChange();
@@ -315,21 +315,15 @@ function AddUserForm() {
 			>
 				<Field label="Tên" name="name" autoComplete="off" maxLength={80} />
 				<div className="grid gap-2">
-					<div className="flex items-center gap-2 pointer-coarse:min-h-11">
+					<Label className="cursor-pointer pointer-coarse:min-h-11">
 						<Switch
-							id={switchId}
-							aria-describedby={`${switchId}-hint`}
+							aria-describedby={hintId}
 							checked={withAccount}
 							onCheckedChange={setWithAccount}
 						/>
-						<Label htmlFor={switchId} className="flex-1 py-2">
-							Tạo luôn tài khoản
-						</Label>
-					</div>
-					<p
-						id={`${switchId}-hint`}
-						className="text-sm text-muted-foreground empty:hidden"
-					>
+						Tạo luôn tài khoản
+					</Label>
+					<p id={hintId} className="text-sm text-muted-foreground empty:hidden">
 						{!withAccount &&
 							"Chưa cần email. Sau này, khi tạo tài khoản, người này chọn tên mình trong danh sách."}
 					</p>

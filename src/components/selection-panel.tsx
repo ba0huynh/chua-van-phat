@@ -23,17 +23,23 @@ export function SelectionPanel({
 	const { from, to } = selection;
 	const count = daysBetween(from, to).length;
 
-	// Scrolls the selected day out from behind the panel.
+	// Scrolls the selected day out from behind the panel, also when the panel
+	// grows.
 	useEffect(() => {
+		const panel = panelRef.current;
 		const day = document.querySelector(`[data-day="${to}"]`);
-		if (hidden || !day || !panelRef.current) return;
-		const covered =
-			day.getBoundingClientRect().bottom +
-			8 -
-			panelRef.current.getBoundingClientRect().top;
-		if (covered <= 0) return;
-		const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-		window.scrollBy({ top: covered, behavior: still ? "instant" : "smooth" });
+		if (hidden || !day || !panel) return;
+		const observer = new ResizeObserver(() => {
+			const covered =
+				day.getBoundingClientRect().bottom +
+				8 -
+				panel.getBoundingClientRect().top;
+			if (covered <= 0) return;
+			const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+			window.scrollBy({ top: covered, behavior: still ? "instant" : "smooth" });
+		});
+		observer.observe(panel);
+		return () => observer.disconnect();
 	}, [hidden, to]);
 
 	return (
