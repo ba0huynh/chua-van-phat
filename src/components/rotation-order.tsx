@@ -193,7 +193,7 @@ function RotationRow({
 				{...attributes}
 				{...listeners}
 				aria-label={`${position}. ${person.name}, di chuyển`}
-				className="flex min-w-0 flex-1 cursor-grab touch-manipulation items-center gap-2 rounded-md py-2 pl-2 text-left text-sm outline-none select-none focus-visible:ring-3 focus-visible:ring-ring active:cursor-grabbing"
+				className="flex min-w-0 flex-1 cursor-grab touch-manipulation items-center gap-2 rounded-md py-2 pl-2 pointer-coarse:py-3 text-left text-sm outline-none select-none focus-visible:ring-3 focus-visible:ring-ring active:cursor-grabbing"
 			>
 				<GripVerticalIcon className="size-4 shrink-0 text-lam" />
 				<span className="w-5 shrink-0 text-right font-semibold tabular-nums">

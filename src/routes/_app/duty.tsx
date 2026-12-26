@@ -2,8 +2,8 @@ import { noop, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import { CalendarHeader } from "#/components/calendar-header";
 import { type DayRange, DutyCalendar } from "#/components/duty-calendar";
-import { MonthNav } from "#/components/month-nav";
 import { PushToggle } from "#/components/push-toggle";
 import { TodayLeaf } from "#/components/today-leaf";
 import { Button } from "#/components/ui/button";
@@ -16,7 +16,6 @@ import {
 import { useRotation } from "#/hooks/use-rotation";
 import {
 	formatDay,
-	formatMonth,
 	formatRange,
 	monthSearch,
 	shiftMonth,
@@ -30,6 +29,7 @@ import {
 	dutyMonthQuery,
 	dutyRotationQuery,
 	dutySummaryQuery,
+	sessionQuery,
 } from "#/lib/queries";
 
 // Only admins use this, so only they download it.
@@ -51,7 +51,7 @@ export const Route = createFileRoute("/_app/duty")({
 			queryClient.query({ ...dutySummaryQuery, staleTime: "static" }),
 			// Loaded on the server too: the order panel must render the same there
 			// and in the browser. The roster is still usable if these fail.
-			...(can(user.role, "duty:manage")
+			...(user && can(user.role, "duty:manage")
 				? [
 						queryClient
 							.query({ ...dutyRotationQuery, staleTime: "static" })
@@ -68,16 +68,18 @@ export const Route = createFileRoute("/_app/duty")({
 });
 
 function DutyPage() {
-	const { user, queryClient } = Route.useRouteContext();
+	const { queryClient } = Route.useRouteContext();
 	const { month } = Route.useLoaderData();
-	const canManage = can(user.role, "duty:manage");
+	const { data: user } = useSuspenseQuery(sessionQuery);
+	const myId = user?.id ?? null;
+	const canManage = user !== null && can(user.role, "duty:manage");
 
 	const { save, pending, failed } = useDutyChanges();
 	const rotation = useRotation(canManage);
 	const { data: savedShifts } = useSuspenseQuery(dutyMonthQuery(month));
 	const { data: savedSummary } = useSuspenseQuery(dutySummaryQuery);
 	const shifts = applyToMonth(savedShifts, month, pending);
-	const summary = applyToSummary(savedSummary, user.id, pending);
+	const summary = applyToSummary(savedSummary, myId, pending);
 	const myNextDay = summary.myDays.at(0);
 
 	const [selection, setSelection] = useState<DayRange | null>(null);
@@ -104,46 +106,42 @@ function DutyPage() {
 	}
 
 	return (
-		<div className="grid gap-8 lg:grid-cols-[15rem_1fr] lg:grid-rows-[auto_1fr] lg:items-start">
-			<div className="grid gap-6">
+		<div className="grid gap-5 lg:grid-cols-[15rem_1fr] lg:grid-rows-[auto_auto_1fr] lg:items-start lg:gap-x-8 lg:gap-y-6">
+			<div className="grid gap-3 lg:gap-6">
 				<TodayLeaf
 					today={summary.today}
 					name={summary.onDuty?.name ?? null}
 					previousName={summary.onDuty?.previousName ?? null}
-					isMe={summary.onDuty?.userId === user.id}
+					isMe={summary.onDuty?.userId === myId}
 				/>
-				<p className="text-sm leading-relaxed">
-					{myNextDay
-						? myNextDay === summary.today
-							? "Hôm nay đến lượt bạn trực."
-							: `Lượt trực tới của bạn: ${WEEKDAYS_LONG[weekdayIndex(myNextDay)].toLowerCase()}, ${formatDay(myNextDay)}.`
-						: "Bạn chưa có lượt trực nào sắp tới."}
-					{myNextDay && (
-						<>
-							{" "}
-							<Link
-								to="/swaps"
-								search={{ month: myNextDay.slice(0, 7) }}
-								className="font-medium underline underline-offset-4"
-							>
-								Xin đổi ca
-							</Link>
-						</>
-					)}
-				</p>
-				<PushToggle userId={user.id} />
+				{user && (
+					<p className="text-sm leading-relaxed">
+						{myNextDay
+							? myNextDay === summary.today
+								? "Hôm nay đến lượt bạn trực."
+								: `Lượt trực tới của bạn: ${WEEKDAYS_LONG[weekdayIndex(myNextDay)].toLowerCase()}, ${formatDay(myNextDay)}.`
+							: "Bạn chưa có lượt trực nào sắp tới."}
+						{myNextDay && (
+							<>
+								{" "}
+								<Link
+									to="/swaps"
+									search={{ month: myNextDay.slice(0, 7) }}
+									className="font-medium underline underline-offset-4"
+								>
+									Xin đổi ca
+								</Link>
+							</>
+						)}
+					</p>
+				)}
 			</div>
 
-			<div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-				<div className="mb-4 flex flex-wrap items-center gap-3">
-					<h1 className="mr-auto text-2xl font-semibold">
-						Trực nhà {formatMonth(month).toLowerCase()}
-					</h1>
-					<MonthNav to="/duty" month={month} />
-				</div>
+			<div className="flex min-w-0 flex-col lg:col-start-2 lg:row-span-3 lg:row-start-1">
+				<CalendarHeader title="Trực nhà" to="/duty" month={month} />
 
 				{canManage && (
-					<div className="mb-4 flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
+					<div className="flex flex-wrap justify-between gap-2 text-sm text-muted-foreground max-sm:order-last max-sm:mt-3 sm:mb-4">
 						<p>
 							Bấm một ngày để phân công, cho trực thêm hoặc bắt đầu thứ tự trực.
 							Nhấn giữ rồi kéo để chọn nhiều ngày.
@@ -179,7 +177,7 @@ function DutyPage() {
 					month={month}
 					shifts={shifts}
 					today={summary.today}
-					myId={user.id}
+					myId={myId}
 					selection={selection}
 					onSelect={canManage ? select : undefined}
 				/>
@@ -201,6 +199,8 @@ function DutyPage() {
 					</Suspense>
 				)}
 			</div>
+
+			{user && <PushToggle userId={user.id} />}
 
 			{canManage && (
 				<Suspense>

@@ -6,14 +6,14 @@ import { db } from "#/db";
 import { pushDevice } from "#/db/schema";
 import { pushWebConfig, sendPush } from "./push.server";
 import { allowAttempt } from "./rate-limit.server";
-import { requirePermission } from "./session.server";
+import { requireUser } from "./session.server";
 
 const tokenSchema = z.string().min(1).max(4096);
 
 /** Null when push notifications are not set up on this server. */
 export const getPushConfig = createServerFn({ method: "GET" }).handler(
 	async () => {
-		await requirePermission("duty:view");
+		await requireUser();
 		return pushWebConfig;
 	},
 );
@@ -22,7 +22,7 @@ export const getPushConfig = createServerFn({ method: "GET" }).handler(
 export const savePushDevice = createServerFn({ method: "POST" })
 	.validator(z.object({ token: tokenSchema, isNew: z.boolean() }))
 	.handler(async ({ data: { token, isNew } }) => {
-		const me = await requirePermission("duty:view");
+		const me = await requireUser();
 		if (!allowAttempt(`push:${me.id}`, 20, 15)) {
 			throw new Error("Bạn thử quá nhiều lần. Hãy đợi 15 phút rồi thử lại.");
 		}

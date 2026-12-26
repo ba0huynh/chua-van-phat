@@ -82,6 +82,10 @@ export const dayOfMonth = (day: string) => Number(day.slice(8));
 export const formatDay = (day: string) =>
 	`${dayOfMonth(day)}/${Number(day.slice(5, 7))}`;
 
+/** `Thứ bảy 26/12` */
+export const describeDay = (day: string) =>
+	`${WEEKDAYS_LONG[weekdayIndex(day)]} ${formatDay(day)}`;
+
 /** Like `formatDay`, with the year when `start` is in another one: `7/1/2027` */
 export const formatDayAfter = (day: string, start: string) =>
 	day.slice(0, 4) === start.slice(0, 4)

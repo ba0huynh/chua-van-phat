@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+	check,
 	date,
 	index,
 	integer,
@@ -24,15 +25,34 @@ const timestamps = {
 		.notNull(),
 };
 
-export const user = pgTable("user", {
-	id: uuid().defaultRandom().primaryKey(),
-	name: text().notNull(),
-	/** Always stored trimmed and lowercased. */
-	email: text().notNull().unique(),
-	passwordHash: text("password_hash").notNull(),
-	role: text({ enum: ROLES }).default("user").notNull(),
-	...timestamps,
-});
+/**
+ * A person on the roster. Without an email and password they have no account
+ * yet, and can be linked to one by whoever signs up and picks their name.
+ */
+export const user = pgTable(
+	"user",
+	{
+		id: uuid().defaultRandom().primaryKey(),
+		name: text().notNull(),
+		/** Always stored trimmed and lowercased. */
+		email: text().unique(),
+		passwordHash: text("password_hash"),
+		role: text({ enum: ROLES }).default("user").notNull(),
+		...timestamps,
+	},
+	(t) => [
+		check(
+			"user_account_check",
+			sql`(${t.email} is null) = (${t.passwordHash} is null)`,
+		),
+		// Anyone can sign up as someone without an account, so such a person
+		// must never have more rights than a new member.
+		check(
+			"user_unlinked_role_check",
+			sql`${t.email} is not null or ${t.role} = 'user'`,
+		),
+	],
+);
 
 // Sessions and reset links store only a hash of their token, so someone who
 // reads the database cannot use them to sign in.

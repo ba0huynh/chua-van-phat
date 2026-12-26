@@ -29,6 +29,13 @@
       "when": 1798256927332,
       "tag": "0003_duty_swaps",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798291562185,
+      "tag": "0004_members_without_account",
+      "breakpoints": true
     }
   ]
 }

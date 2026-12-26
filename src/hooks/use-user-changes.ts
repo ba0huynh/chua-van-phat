@@ -18,6 +18,7 @@ import {
 	deleteUser,
 	type listUsers,
 	setUserRole,
+	unlinkUser,
 	updateUser,
 } from "#/server/users.functions";
 
@@ -27,11 +28,11 @@ export type UserChange =
 	| {
 			type: "create";
 			name: string;
-			email: string;
-			password: string;
-			role: Role;
+			/** Null to add only the person, who can sign up later. */
+			account: { email: string; password: string; role: Role } | null;
 	  }
-	| { type: "update"; userId: string; name: string; email: string }
+	| { type: "update"; userId: string; name: string; email: string | null }
+	| { type: "unlink"; userId: string }
 	| { type: "set-role"; userId: string; role: Role }
 	| { type: "delete"; userId: string };
 
@@ -63,6 +64,8 @@ async function saveChange(change: UserChange) {
 			return setUserRole({
 				data: { userId: change.userId, role: change.role },
 			});
+		case "unlink":
+			return unlinkUser({ data: { userId: change.userId } });
 		case "delete":
 			return deleteUser({ data: { userId: change.userId } });
 	}
@@ -110,8 +113,14 @@ function applyChange(
 ): OptimisticUser[] {
 	switch (change.type) {
 		case "create": {
-			const { name, email, role } = change;
-			return users.concat({ id: email, name, email, role, isNew: true });
+			const { name, account } = change;
+			return users.concat({
+				id: `new-${users.length}`,
+				name,
+				email: account?.email ?? null,
+				role: account?.role ?? "user",
+				isNew: true,
+			});
 		}
 		case "update": {
 			const { userId, name, email } = change;
@@ -119,6 +128,12 @@ function applyChange(
 				user.id === userId ? { ...user, name, email } : user,
 			);
 		}
+		case "unlink":
+			return users.map((user) =>
+				user.id === change.userId
+					? { ...user, email: null, role: "user" }
+					: user,
+			);
 		case "set-role":
 			return users.map((user) =>
 				user.id === change.userId ? { ...user, role: change.role } : user,

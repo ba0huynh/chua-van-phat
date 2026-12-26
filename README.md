@@ -50,7 +50,18 @@ transfer itself.
 ## Roles and permissions
 
 Defined in `src/lib/permissions.ts`. Every server function that touches private data
-starts with `requirePermission(...)`; hiding a button or page is not enough.
+starts with `requirePermission(...)` or `requireUser()`; hiding a button or page is not
+enough. Pages for signed-in people go in `src/routes/_app/_member/`.
+
+The month calendar at `/duty` is public: anyone with the link sees who is on duty.
+
+## Members and accounts
+
+An administrator can add someone with only a name and put them on the roster right away.
+When that person signs up, they pick their name from the list and the account is linked to
+it, keeping their duty days. Someone who is not on the list is added as a new member.
+Anyone can pick any unlinked name, so if the wrong person did, open **Sửa** on the members
+page and choose **Gỡ tài khoản**.
 
 ## Changing the database
 

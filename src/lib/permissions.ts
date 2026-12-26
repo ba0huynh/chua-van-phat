@@ -1,6 +1,7 @@
 /**
  * Role-based permissions, shared by the server (which enforces them) and the
- * UI (which hides what a role cannot do).
+ * UI (which hides what a role cannot do). The month calendar needs none of
+ * them: anyone can see it, also without signing in.
  *
  * To add a feature, add its permissions here and grant them to roles.
  * To add a role, add it to ROLES, ROLE_LABELS and ROLE_PERMISSIONS.
@@ -8,11 +9,7 @@
 export const ROLES = ["admin", "user"] as const;
 export type Role = (typeof ROLES)[number];
 
-export type Permission =
-	| "duty:view"
-	| "duty:swap"
-	| "duty:manage"
-	| "users:manage";
+export type Permission = "duty:swap" | "duty:manage" | "users:manage";
 
 export const ROLE_LABELS: Record<Role, string> = {
 	admin: "Quản trị",
@@ -20,8 +17,8 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-	admin: ["duty:view", "duty:swap", "duty:manage", "users:manage"],
-	user: ["duty:view", "duty:swap"],
+	admin: ["duty:swap", "duty:manage", "users:manage"],
+	user: ["duty:swap"],
 };
 
 export const can = (role: Role, permission: Permission) =>

@@ -64,7 +64,6 @@ async function loadCurrentUser() {
 		.select({
 			id: user.id,
 			name: user.name,
-			email: user.email,
 			role: user.role,
 			expiresAt: session.expiresAt,
 		})
@@ -103,13 +102,19 @@ export function getCurrentUser() {
 	return currentUser;
 }
 
-/**
- * Call first in every server function that reads or changes private data.
- * Server functions are public endpoints; route guards do not protect them.
- */
-export async function requirePermission(permission: Permission) {
+export async function requireUser() {
 	const currentUser = await getCurrentUser();
 	if (!currentUser) throw redirect({ to: "/login" });
+	return currentUser;
+}
+
+/**
+ * Call this or requireUser first in every server function that reads or changes
+ * private data. Server functions are public endpoints; route guards do not
+ * protect them.
+ */
+export async function requirePermission(permission: Permission) {
+	const currentUser = await requireUser();
 	if (!can(currentUser.role, permission)) {
 		setResponseStatus(403);
 		throw new Error("Bạn không có quyền thực hiện việc này.");

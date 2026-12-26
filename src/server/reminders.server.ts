@@ -2,8 +2,7 @@ import { and, eq, exists } from "drizzle-orm";
 
 import { db } from "#/db";
 import { dutyReminder, dutyShift, pushDevice } from "#/db/schema";
-import { addDays, today } from "#/lib/dates";
-import { describeDay } from "#/lib/lunar";
+import { addDays, describeDay, today } from "#/lib/dates";
 import { sendPush } from "./push.server";
 
 /**

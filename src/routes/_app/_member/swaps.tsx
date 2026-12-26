@@ -3,16 +3,16 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { BankQr } from "#/components/bank-qr";
+import { CalendarHeader } from "#/components/calendar-header";
 import { type DayRange, DutyCalendar } from "#/components/duty-calendar";
 import { FormError } from "#/components/field";
-import { MonthNav } from "#/components/month-nav";
 import { SwapBar } from "#/components/swap-bar";
 import { SwapCard } from "#/components/swap-card";
 import { useBusyDays } from "#/hooks/use-busy-days";
-import { formatMonth, monthSearch, today } from "#/lib/dates";
+import { monthSearch, today } from "#/lib/dates";
 import { busyDaysQuery, dutyMonthQuery, swapsQuery } from "#/lib/queries";
 
-export const Route = createFileRoute("/_app/swaps")({
+export const Route = createFileRoute("/_app/_member/swaps")({
 	validateSearch: monthSearch,
 	loaderDeps: ({ search }) => ({ month: search.month }),
 	loader: async ({ context: { queryClient }, deps }) => {
@@ -52,7 +52,7 @@ function SwapsPage() {
 			: undefined;
 
 	return (
-		<div className="grid gap-8 lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
+		<div className="grid gap-6 lg:gap-8 lg:grid-cols-[1fr_20rem] lg:grid-rows-[auto_1fr] lg:items-start">
 			<section className="min-w-0 lg:col-start-2 lg:row-start-1">
 				<h2 className="text-lg font-semibold">Đang đổi ca</h2>
 				<output className="block text-sm">
@@ -76,13 +76,8 @@ function SwapsPage() {
 			</section>
 
 			<div className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1">
-				<div className="mb-4 flex flex-wrap items-center gap-3">
-					<h1 className="mr-auto text-2xl font-semibold">
-						Đổi ca {formatMonth(month).toLowerCase()}
-					</h1>
-					<MonthNav to="/swaps" month={month} />
-				</div>
-				<p className="mb-4 text-sm text-muted-foreground">
+				<CalendarHeader title="Đổi ca" to="/swaps" month={month} />
+				<p className="mb-3 sm:mb-4 text-sm text-muted-foreground">
 					Bấm ngày trực của bạn để xin đổi. Bấm hoặc nhấn giữ rồi kéo qua những
 					ngày khác để báo bận.
 				</p>

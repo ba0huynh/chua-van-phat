@@ -6,7 +6,7 @@ import type { DayRange } from "#/components/duty-calendar";
 const HOLD_MS = 350;
 /** Movement smaller than this is a shaky click, not a drag. */
 const SLOP_PX = 8;
-/** Dragging this close to the top or bottom of the window scrolls the page. */
+/** Dragging this close to the top or bottom of the page scrolls it. */
 const EDGE_PX = 56;
 const SCROLL_PX = 8;
 
@@ -38,6 +38,13 @@ export function useDragSelect<List extends HTMLElement>(
 		};
 	}, []);
 
+	/** The bottom of what can be seen, above the tab bar that phones show. */
+	const visibleBottom = () =>
+		window.innerHeight -
+		(Number.parseFloat(
+			getComputedStyle(document.documentElement).scrollPaddingBottom,
+		) || 0);
+
 	function onPointerDown(event: PointerEvent<List>) {
 		if (!onSelect || event.button !== 0 || !event.isPrimary) return;
 		const start = dayAt(event.target as Element);
@@ -64,7 +71,7 @@ export function useDragSelect<List extends HTMLElement>(
 		};
 
 		const follow = (x: number) => {
-			const inside = Math.min(Math.max(y, 1), window.innerHeight - 1);
+			const inside = Math.min(Math.max(y, 1), visibleBottom() - 1);
 			const day = dayAt(document.elementFromPoint(x, inside));
 			if (!day || day === last) return;
 			last = day;
@@ -98,7 +105,7 @@ export function useDragSelect<List extends HTMLElement>(
 			cancelAnimationFrame(frame);
 			const scroll = () => {
 				const nearTop = y < EDGE_PX;
-				if (!nearTop && y <= window.innerHeight - EDGE_PX) return;
+				if (!nearTop && y <= visibleBottom() - EDGE_PX) return;
 				window.scrollBy(0, nearTop ? -SCROLL_PX : SCROLL_PX);
 				follow(x);
 				frame = requestAnimationFrame(scroll);

@@ -1,21 +1,16 @@
 import type { CSSProperties } from "react";
 
 import { useDragSelect } from "#/hooks/use-drag-select";
+import { useLunar } from "#/hooks/use-lunar";
 import {
 	dayOfMonth,
 	daysBetween,
-	formatDay,
+	describeDay,
 	monthBounds,
 	WEEKDAYS_SHORT,
 	weekdayIndex,
 } from "#/lib/dates";
-import {
-	describeDay,
-	formatLunar,
-	isTempleDay,
-	isTet,
-	toLunar,
-} from "#/lib/lunar";
+import { formatLunar, isTempleDay, isTet, toLunar } from "#/lib/lunar";
 import { cn } from "#/lib/utils";
 
 export interface Shift {
@@ -32,10 +27,23 @@ export interface DayRange {
 }
 
 /**
- * One month of duty days: a list on phones, a Monday-first grid on wider
- * screens. The small date is the lunar one, with Tết in red and mùng một and
- * rằm in bold. With `onSelect`, days are buttons: click one, or press and
- * drag for several (Shift+Enter on the keyboard).
+ * Two words are enough to tell people apart and fit a phone's narrow days:
+ * `Huỳnh Tấn Bảo` → `Tấn Bảo`
+ */
+const shortName = (name: string) => name.split(/\s+/).slice(-2).join(" ");
+
+const Name = ({ full }: { full: string }) => (
+	<>
+		<span className="md:hidden">{shortName(full)}</span>
+		<span className="max-md:hidden">{full}</span>
+	</>
+);
+
+/**
+ * One month of duty days, as a Monday-first grid. The small date is the lunar
+ * one, if turned on, with Tết in red and mùng một and rằm in bold. With
+ * `onSelect`, days are buttons: click one, or press and drag for several
+ * (Shift+Enter on the keyboard).
  */
 export function DutyCalendar({
 	month,
@@ -49,24 +57,29 @@ export function DutyCalendar({
 	month: string;
 	shifts: Shift[];
 	today: string;
-	myId: string;
+	/** Null when nobody is signed in. */
+	myId: string | null;
 	selection: DayRange | null;
 	/** A word or two to show on some days. */
 	marks?: ReadonlyMap<string, string>;
 	onSelect?: (range: DayRange, dragging: boolean) => void;
 }) {
+	const showLunar = useLunar();
 	const { first, last } = monthBounds(month);
 	const { listRef, onPointerDown } = useDragSelect<HTMLOListElement>(onSelect);
 	const shiftByDay = new Map(shifts.map((shift) => [shift.date, shift]));
 
 	return (
-		<div className="overflow-hidden rounded-md border bg-card">
+		<div className="-mx-4 overflow-hidden border-y bg-card sm:mx-0 sm:rounded-md sm:border">
 			<div
 				aria-hidden
-				className="hidden grid-cols-7 border-b text-sm font-medium text-muted-foreground md:grid"
+				className="grid grid-cols-7 border-b text-center text-xs font-medium text-muted-foreground md:text-left md:text-sm"
 			>
 				{WEEKDAYS_SHORT.map((label, i) => (
-					<span key={label} className={cn("px-3 py-2", i === 6 && "text-son")}>
+					<span
+						key={label}
+						className={cn("py-1.5 md:px-3 md:py-2", i === 6 && "text-son")}
+					>
 						{label}
 					</span>
 				))}
@@ -75,93 +88,103 @@ export function DutyCalendar({
 				ref={listRef}
 				onPointerDown={onPointerDown}
 				className={cn(
-					"grid gap-px bg-border md:grid-cols-7",
+					"grid grid-cols-7 gap-px bg-border",
 					onSelect && "select-none [-webkit-touch-callout:none]",
 				)}
 			>
 				{daysBetween(first, last).map((day) => {
 					const shift = shiftByDay.get(day);
 					const weekday = weekdayIndex(day);
-					const lunar = toLunar(day);
+					const lunar = showLunar ? toLunar(day) : null;
 					const mark = marks?.get(day);
 					const mine = shift?.userId === myId;
 					const selected =
 						selection !== null && day >= selection.from && day <= selection.to;
 
+					const isToday = day === today;
+
 					const className = cn(
-						"flex w-full items-center gap-3 bg-card px-4 py-3 text-left md:min-h-24 md:flex-col md:items-start md:justify-between md:gap-0 md:p-3",
+						"flex min-h-17 w-full flex-col items-center gap-0.5 bg-card px-0.5 py-1.5 text-center md:min-h-24 md:items-start md:justify-between md:p-3 md:text-left",
 						mine && "bg-saffron-soft",
 						selected && "bg-primary text-primary-foreground",
 					);
 					const content = (
 						<>
-							<span className="flex shrink-0 items-baseline gap-2 tabular-nums md:block md:w-full">
+							<span className="w-full tabular-nums">
 								<span
 									className={cn(
-										"flex w-20 items-baseline gap-2 md:w-auto",
+										"flex items-baseline justify-center gap-2 md:justify-start",
 										weekday === 6 && !selected && "text-son",
 									)}
 								>
-									<span className="w-6 text-sm md:sr-only">
-										{WEEKDAYS_SHORT[weekday]}
-									</span>
-									<span className="font-semibold md:hidden">
-										{formatDay(day)}
-									</span>
-									<span className="hidden text-lg leading-6 font-semibold md:inline">
+									<span className="sr-only">{WEEKDAYS_SHORT[weekday]}</span>
+									<span
+										className={cn(
+											"font-semibold max-md:size-6 max-md:rounded-full max-md:leading-6 md:text-lg md:leading-6",
+											isToday &&
+												(selected
+													? "max-md:bg-primary-foreground max-md:text-primary"
+													: "max-md:bg-primary max-md:text-primary-foreground"),
+										)}
+									>
 										{dayOfMonth(day)}
 									</span>
-									{day === today && (
-										<span className="hidden text-xs font-medium md:inline">
+									{isToday && (
+										<span className="text-xs font-medium max-md:sr-only">
 											Hôm nay
 										</span>
 									)}
 								</span>
-								<span
-									className={cn(
-										"block w-20 text-xs md:flex md:w-auto md:justify-between md:gap-2",
-										!selected && "text-muted-foreground",
-										isTempleDay(lunar) && "font-semibold",
-										isTempleDay(lunar) && !selected && "text-foreground",
-										isTet(lunar) && "font-semibold",
-										isTet(lunar) && !selected && "text-son",
-									)}
-								>
-									<span>
-										<span className="sr-only">Âm lịch </span>
-										{formatLunar(lunar)}
+								{(lunar || mark) && (
+									<span
+										className={cn(
+											"flex flex-col text-xs leading-4 md:flex-row md:justify-between md:gap-2",
+											!selected && "text-muted-foreground",
+										)}
+									>
+										{lunar && (
+											<span
+												className={cn(
+													isTempleDay(lunar) && "font-semibold",
+													isTempleDay(lunar) && !selected && "text-foreground",
+													isTet(lunar) && "font-semibold",
+													isTet(lunar) && !selected && "text-son",
+												)}
+											>
+												<span className="sr-only">Âm lịch </span>
+												{formatLunar(lunar)}
+											</span>
+										)}
+										{mark && (
+											<span
+												className={cn(
+													"font-medium",
+													!selected && "text-foreground",
+												)}
+											>
+												{mark}
+											</span>
+										)}
 									</span>
-									{mark && (
-										<span
-											className={cn(
-												"hidden font-medium md:inline",
-												!selected && "text-foreground",
-											)}
-										>
-											{mark}
-										</span>
-									)}
-								</span>
+								)}
 							</span>
 							{shift && (
-								<span className="min-w-0 flex-1 md:w-full md:flex-none">
+								<span className="w-full min-w-0 text-xs leading-4 break-words md:text-base md:leading-6">
 									{shift.previousName && (
 										<span
 											className={cn(
-												"block truncate text-xs",
+												"block text-xs leading-4 md:truncate",
 												!selected && "text-muted-foreground",
 											)}
 										>
-											{shift.previousName} →
+											<Name full={shift.previousName} /> →
 										</span>
 									)}
-									<span className="block truncate">{shift.name}</span>
+									<span className="block md:truncate">
+										<Name full={shift.name} />
+									</span>
 								</span>
 							)}
-							<span className="ml-auto flex shrink-0 gap-2 text-xs font-medium md:hidden">
-								{mark && <span>{mark}</span>}
-								{day === today && <span>Hôm nay</span>}
-							</span>
 						</>
 					);
 
@@ -169,7 +192,7 @@ export function DutyCalendar({
 						<li
 							key={day}
 							data-day={day}
-							aria-current={day === today ? "date" : undefined}
+							aria-current={isToday ? "date" : undefined}
 							style={
 								day === first
 									? ({ "--start": weekday + 1 } as CSSProperties)
@@ -177,7 +200,7 @@ export function DutyCalendar({
 							}
 							className={cn(
 								"flex bg-card",
-								day === first && "md:col-start-(--start)",
+								day === first && "col-start-(--start)",
 							)}
 						>
 							{onSelect ? (
@@ -186,6 +209,7 @@ export function DutyCalendar({
 									aria-pressed={selected}
 									aria-label={[
 										describeDay(day),
+										lunar && `âm lịch ${formatLunar(lunar)}`,
 										shift?.name ?? "chưa phân công",
 										shift?.previousName && `thay ${shift.previousName}`,
 										mark,

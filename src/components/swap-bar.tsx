@@ -2,12 +2,12 @@ import { useId, useState } from "react";
 
 import type { DayRange } from "#/components/duty-calendar";
 import { FormError } from "#/components/field";
+import { SelectionPanel } from "#/components/selection-panel";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { useSwapAction } from "#/hooks/use-swap-action";
-import { daysBetween, formatRange } from "#/lib/dates";
+import { daysBetween } from "#/lib/dates";
 import { MAX_NOTE } from "#/lib/swap";
-import { cn } from "#/lib/utils";
 import { requestSwap } from "#/server/swap.functions";
 
 /** What a member can do with the days selected on the swap page. */
@@ -22,7 +22,6 @@ export function SwapBar({
 	onRequested,
 	onClose,
 }: {
-	/** Out of the way while dragging, but keeping its space so nothing jumps. */
 	hidden: boolean;
 	selection: DayRange;
 	today: string;
@@ -37,27 +36,20 @@ export function SwapBar({
 	const from = selection.from < today ? today : selection.from;
 	const { to } = selection;
 	const past = to < today;
-	const count = daysBetween(selection.from, to).length;
 	const allBusy =
 		!past && daysBetween(from, to).every((day) => busyDays.has(day));
 
 	return (
-		<section
-			aria-label="Ngày đã chọn"
-			className={cn(
-				"sticky bottom-4 z-10 mt-4 divide-y rounded-md border border-primary bg-card shadow-lg",
-				hidden && "invisible",
-			)}
-		>
-			<div className="flex flex-wrap items-center gap-2 px-4 py-3">
-				<p className="mr-auto font-semibold tabular-nums">
-					{formatRange(selection)}
-					{count > 1 && ` (${count} ngày)`}
-				</p>
+		<SelectionPanel
+			label="Ngày đã chọn"
+			selection={selection}
+			hidden={hidden}
+			actions={
 				<Button variant="ghost" onClick={onClose}>
 					Đóng
 				</Button>
-			</div>
+			}
+		>
 			{past ? (
 				<p className="px-4 py-3 text-sm">Ngày này đã qua.</p>
 			) : isMyDuty ? (
@@ -78,7 +70,7 @@ export function SwapBar({
 					</Button>
 				</div>
 			)}
-		</section>
+		</SelectionPanel>
 	);
 }
 

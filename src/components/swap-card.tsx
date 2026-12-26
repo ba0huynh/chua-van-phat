@@ -5,8 +5,10 @@ import { BankQr } from "#/components/bank-qr";
 import { FormError } from "#/components/field";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
+import { useLunar } from "#/hooks/use-lunar";
 import { useSwapAction } from "#/hooks/use-swap-action";
-import { describeDay } from "#/lib/lunar";
+import { describeDay } from "#/lib/dates";
+import { formatLunar, toLunar } from "#/lib/lunar";
 import { helperQrQuery, myQrQuery } from "#/lib/queries";
 import { formatAmount, MAX_AMOUNT, type Swap } from "#/lib/swap";
 import {
@@ -29,6 +31,7 @@ interface StepProps {
 /** One swap under way, with whatever I can do about it now. */
 export function SwapCard({ swap }: { swap: Swap }) {
 	const { pending, error, act } = useSwapAction();
+	const showLunar = useLunar();
 	const Step = swap.isMine ? MyRequest : TheirRequest;
 
 	return (
@@ -41,6 +44,7 @@ export function SwapCard({ swap }: { swap: Swap }) {
 				</p>
 				<p className="text-sm text-muted-foreground">
 					{describeDay(swap.date)}
+					{showLunar && `, âm lịch ${formatLunar(toLunar(swap.date))}`}
 				</p>
 				{swap.note && <p className="mt-2 break-words">{swap.note}</p>}
 			</div>

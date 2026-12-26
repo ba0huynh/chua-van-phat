@@ -1,9 +1,10 @@
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 
 import { Field, FormError } from "#/components/field";
 import { Button } from "#/components/ui/button";
+import { Label } from "#/components/ui/label";
 import {
 	Select,
 	SelectContent,
@@ -11,6 +12,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "#/components/ui/select";
+import { Switch } from "#/components/ui/switch";
 import {
 	type OptimisticUser,
 	useOptimisticUsers,
@@ -20,7 +22,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from "#/lib/password-rules";
 import { can, ROLE_LABELS, ROLES, type Role } from "#/lib/permissions";
 import { usersQuery } from "#/lib/queries";
 
-export const Route = createFileRoute("/_app/users")({
+export const Route = createFileRoute("/_app/_member/users")({
 	beforeLoad: ({ context }) => {
 		if (!can(context.user.role, "users:manage")) {
 			throw redirect({ to: "/duty" });
@@ -92,7 +94,7 @@ function UsersPage() {
 	);
 }
 
-type Details = { name: string; email: string };
+type Details = { name: string; email: string | null };
 
 function UserRow({
 	user,
@@ -121,6 +123,17 @@ function UserRow({
 				<EditUserForm
 					draft={draft}
 					error={details.error}
+					onUnlink={
+						user.email === null || isMe
+							? undefined
+							: () => {
+									const question = `Gỡ tài khoản của ${user.name}? Người này sẽ không đăng nhập được nữa. Tên và các ngày trực vẫn giữ nguyên.`;
+									if (!window.confirm(question)) return;
+									details.clearError();
+									close();
+									save({ type: "unlink", userId: user.id });
+								}
+					}
 					onCancel={() => {
 						details.clearError();
 						close();
@@ -147,14 +160,18 @@ function UserRow({
 					{user.name}
 					{isMe && " (bạn)"}
 				</p>
-				<p className="truncate text-sm text-muted-foreground">{user.email}</p>
+				<p className="truncate text-sm text-muted-foreground">
+					{user.email ?? "Chưa có tài khoản"}
+				</p>
 			</div>
-			<RoleSelect
-				label={`Vai trò của ${user.name}`}
-				value={user.role}
-				disabled={user.isNew || isMe}
-				onChange={(role) => save({ type: "set-role", userId: user.id, role })}
-			/>
+			{user.email !== null && (
+				<RoleSelect
+					label={`Vai trò của ${user.name}`}
+					value={user.role}
+					disabled={user.isNew || isMe}
+					onChange={(role) => save({ type: "set-role", userId: user.id, role })}
+				/>
+			)}
 			<div className="flex gap-2">
 				<Button
 					ref={editButton}
@@ -189,11 +206,14 @@ const focusOnOpen = (input: HTMLInputElement | null) => input?.focus();
 function EditUserForm({
 	draft,
 	error,
+	onUnlink,
 	onCancel,
 	onSubmit,
 }: {
 	draft: Details;
 	error: string | null;
+	/** Missing when there is no account that may be removed. */
+	onUnlink: (() => void) | undefined;
 	onCancel: () => void;
 	onSubmit: (details: Details) => void;
 }) {
@@ -207,7 +227,10 @@ function EditUserForm({
 				const form = new FormData(event.currentTarget);
 				onSubmit({
 					name: String(form.get("name")).trim(),
-					email: String(form.get("email")).trim().toLowerCase(),
+					email:
+						draft.email === null
+							? null
+							: String(form.get("email")).trim().toLowerCase(),
 				});
 			}}
 		>
@@ -220,27 +243,41 @@ function EditUserForm({
 					defaultValue={draft.name}
 					ref={focusOnOpen}
 				/>
-				<Field
-					label="Email"
-					name="email"
-					type="email"
-					autoComplete="off"
-					defaultValue={draft.email}
-					hint="Dùng để đăng nhập và nhận liên kết đặt lại mật khẩu."
-				/>
+				{draft.email !== null && (
+					<Field
+						label="Email"
+						name="email"
+						type="email"
+						autoComplete="off"
+						defaultValue={draft.email}
+						hint="Dùng để đăng nhập và nhận liên kết đặt lại mật khẩu."
+					/>
+				)}
 			</div>
 			<FormError>{error}</FormError>
-			<div className="flex gap-2">
+			<div className="flex flex-wrap gap-2">
 				<Button type="submit">Lưu</Button>
 				<Button type="button" variant="outline" onClick={onCancel}>
 					Hủy
 				</Button>
+				{onUnlink && (
+					<Button
+						type="button"
+						variant="ghost"
+						className="ml-auto"
+						onClick={onUnlink}
+					>
+						Gỡ tài khoản
+					</Button>
+				)}
 			</div>
 		</form>
 	);
 }
 
 function AddUserForm() {
+	const switchId = useId();
+	const [withAccount, setWithAccount] = useState(false);
 	const [role, setRole] = useState<Role>("user");
 	const { save, isPending, error } = useUserChange();
 
@@ -258,9 +295,13 @@ function AddUserForm() {
 						{
 							type: "create",
 							name: String(form.get("name")).trim(),
-							email: String(form.get("email")).trim().toLowerCase(),
-							password: String(form.get("password")),
-							role,
+							account: withAccount
+								? {
+										email: String(form.get("email")).trim().toLowerCase(),
+										password: String(form.get("password")),
+										role,
+									}
+								: null,
 						},
 						{
 							// The fields keep their values until then, in case it fails.
@@ -273,17 +314,41 @@ function AddUserForm() {
 				}}
 			>
 				<Field label="Tên" name="name" autoComplete="off" maxLength={80} />
-				<Field label="Email" name="email" type="email" autoComplete="off" />
-				<Field
-					label="Mật khẩu tạm"
-					name="password"
-					type="password"
-					autoComplete="new-password"
-					minLength={PASSWORD_MIN}
-					maxLength={PASSWORD_MAX}
-					hint="Người này có thể đổi bằng mục Quên mật khẩu."
-				/>
-				<RoleSelect label="Vai trò" value={role} onChange={setRole} />
+				<div className="grid gap-2">
+					<div className="flex items-center gap-2 pointer-coarse:min-h-11">
+						<Switch
+							id={switchId}
+							aria-describedby={`${switchId}-hint`}
+							checked={withAccount}
+							onCheckedChange={setWithAccount}
+						/>
+						<Label htmlFor={switchId} className="flex-1 py-2">
+							Tạo luôn tài khoản
+						</Label>
+					</div>
+					<p
+						id={`${switchId}-hint`}
+						className="text-sm text-muted-foreground empty:hidden"
+					>
+						{!withAccount &&
+							"Chưa cần email. Sau này, khi tạo tài khoản, người này chọn tên mình trong danh sách."}
+					</p>
+				</div>
+				{withAccount && (
+					<>
+						<Field label="Email" name="email" type="email" autoComplete="off" />
+						<Field
+							label="Mật khẩu tạm"
+							name="password"
+							type="password"
+							autoComplete="new-password"
+							minLength={PASSWORD_MIN}
+							maxLength={PASSWORD_MAX}
+							hint="Người này có thể đổi bằng mục Quên mật khẩu."
+						/>
+						<RoleSelect label="Vai trò" value={role} onChange={setRole} />
+					</>
+				)}
 				<FormError>{error}</FormError>
 				<Button type="submit" disabled={isPending}>
 					Thêm thành viên

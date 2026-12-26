@@ -12,7 +12,7 @@ import {
 	MAX_PLAN_DAYS,
 	planDays,
 } from "#/lib/duty-plan";
-import { requirePermission } from "./session.server";
+import { getCurrentUser, requirePermission } from "./session.server";
 
 const MAX_PEOPLE = 200;
 
@@ -34,12 +34,13 @@ function selectShifts() {
 		.leftJoin(previous, eq(previous.id, dutyShift.swappedFromId));
 }
 
+// These two are public: the calendar can be seen without signing in.
+
 export const getDutyMonth = createServerFn({ method: "GET" })
 	.validator(
 		z.object({ month: z.string().refine(isMonth, "Tháng không hợp lệ.") }),
 	)
 	.handler(async ({ data }) => {
-		await requirePermission("duty:view");
 		const { first, last } = monthBounds(data.month);
 		return selectShifts()
 			.where(between(dutyShift.date, first, last))
@@ -49,15 +50,17 @@ export const getDutyMonth = createServerFn({ method: "GET" })
 /** Who is on duty today, and the signed-in person's days from today on. */
 export const getDutySummary = createServerFn({ method: "GET" }).handler(
 	async () => {
-		const me = await requirePermission("duty:view");
+		const me = await getCurrentUser();
 		const now = today();
 		const [onDuty, myDays] = await Promise.all([
 			selectShifts().where(eq(dutyShift.date, now)),
-			db
-				.select({ date: dutyShift.date })
-				.from(dutyShift)
-				.where(and(eq(dutyShift.userId, me.id), gte(dutyShift.date, now)))
-				.orderBy(asc(dutyShift.date)),
+			me
+				? db
+						.select({ date: dutyShift.date })
+						.from(dutyShift)
+						.where(and(eq(dutyShift.userId, me.id), gte(dutyShift.date, now)))
+						.orderBy(asc(dutyShift.date))
+				: [],
 		]);
 		return {
 			today: now,

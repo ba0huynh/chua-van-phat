@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import type { DayRange, Shift } from "#/components/duty-calendar";
+import { SelectionPanel } from "#/components/selection-panel";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import {
@@ -17,7 +18,6 @@ import {
 	daysBetween,
 	formatDay,
 	formatDayAfter,
-	formatRange,
 	isDay,
 } from "#/lib/dates";
 import { MAX_EXTEND_DAYS, MAX_PLAN_DAYS } from "#/lib/duty-plan";
@@ -27,6 +27,14 @@ import { cn } from "#/lib/utils";
 const isCount = (value: number, max: number) =>
 	Number.isInteger(value) && value >= 1 && value <= max;
 
+/** The ways to fill the selected days. Phones have room for one at a time. */
+const WAYS = {
+	extend: "Trực thêm",
+	one: "Một người",
+	rotation: "Theo thứ tự",
+};
+type Way = keyof typeof WAYS;
+
 export function AssignBar({
 	hidden,
 	selection,
@@ -35,7 +43,6 @@ export function AssignBar({
 	onSave,
 	onCancel,
 }: {
-	/** Out of the way while dragging, but keeping its space so nothing jumps. */
 	hidden: boolean;
 	selection: DayRange;
 	/** Who is on duty, when a single assigned day is selected. */
@@ -44,35 +51,58 @@ export function AssignBar({
 	onSave: (change: DutyChange) => void;
 	onCancel: () => void;
 }) {
-	const count = daysBetween(selection.from, selection.to).length;
+	const [chosenWay, setWay] = useState<Way>("one");
+	const way = chosenWay === "extend" && !shift ? "one" : chosenWay;
+	const onlyFor = (section: Way) => cn(section !== way && "max-sm:hidden");
 
 	return (
-		<section
-			aria-label="Phân công trực nhà"
-			className={cn(
-				"sticky bottom-4 z-10 mt-4 max-h-[65dvh] divide-y overflow-y-auto rounded-md border border-primary bg-card shadow-lg",
-				hidden && "invisible",
-			)}
+		<SelectionPanel
+			label="Phân công trực nhà"
+			selection={selection}
+			hidden={hidden}
+			actions={
+				<>
+					<Button
+						variant="outline"
+						onClick={() => onSave({ type: "assign", ...selection, people: [] })}
+					>
+						Xóa phân công
+					</Button>
+					<Button variant="ghost" onClick={onCancel}>
+						Hủy
+					</Button>
+				</>
+			}
 		>
-			<div className="flex flex-wrap items-center gap-2 px-4 py-3">
-				<p className="mr-auto font-semibold tabular-nums">
-					{formatRange(selection)}
-					{count > 1 && ` (${count} ngày)`}
-				</p>
-				<Button
-					variant="outline"
-					onClick={() => onSave({ type: "assign", ...selection, people: [] })}
-				>
-					Xóa phân công
-				</Button>
-				<Button variant="ghost" onClick={onCancel}>
-					Hủy
-				</Button>
+			<fieldset className="flex gap-1 px-3 py-1.5 sm:hidden">
+				<legend className="sr-only">Cách phân công</legend>
+				{(Object.keys(WAYS) as Way[])
+					.filter((option) => option !== "extend" || shift)
+					.map((option) => (
+						<Button
+							key={option}
+							size="sm"
+							variant={option === way ? "secondary" : "ghost"}
+							aria-pressed={option === way}
+							className="flex-1"
+							onClick={() => setWay(option)}
+						>
+							{WAYS[option]}
+						</Button>
+					))}
+			</fieldset>
+			{shift && (
+				<div className={onlyFor("extend")}>
+					<ExtendTurn shift={shift} onSave={onSave} />
+				</div>
+			)}
+			<div className={onlyFor("one")}>
+				<OnePerson selection={selection} onSave={onSave} />
 			</div>
-			{shift && <ExtendTurn shift={shift} onSave={onSave} />}
-			<OnePerson selection={selection} onSave={onSave} />
-			<Rotation selection={selection} rotation={rotation} onSave={onSave} />
-		</section>
+			<div className={onlyFor("rotation")}>
+				<Rotation selection={selection} rotation={rotation} onSave={onSave} />
+			</div>
+		</SelectionPanel>
 	);
 }
 
@@ -109,6 +139,7 @@ function ExtendTurn({
 				<Input
 					id={inputId}
 					type="number"
+					inputMode="numeric"
 					min={1}
 					max={MAX_EXTEND_DAYS}
 					value={value}
@@ -158,7 +189,9 @@ function OnePerson({
 					{members?.map((member) => (
 						<SelectItem key={member.id} value={member.id}>
 							{member.name}
-							<span className="text-muted-foreground">{member.email}</span>
+							{member.email && (
+								<span className="text-muted-foreground">{member.email}</span>
+							)}
 						</SelectItem>
 					))}
 				</SelectContent>
@@ -299,6 +332,7 @@ function Rotation({
 						<Input
 							aria-label="Số vòng"
 							type="number"
+							inputMode="numeric"
 							min={1}
 							max={MAX_PLAN_DAYS}
 							value={rounds}

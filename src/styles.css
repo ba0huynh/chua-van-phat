@@ -78,5 +78,18 @@
   }
   body {
     @apply min-h-dvh bg-background font-sans text-foreground antialiased;
+    /* Clear of the notch when a phone is held sideways. */
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  }
+}
+
+/* How much of the screen the tab bar takes on phones; see routes/_app.tsx. */
+:root {
+  --tab-bar: 0px;
+  scroll-padding-bottom: var(--tab-bar);
+}
+@media (width < 40rem) {
+  :root:has([data-tab-bar]) {
+    --tab-bar: calc(3.5rem + env(safe-area-inset-bottom));
   }
 }

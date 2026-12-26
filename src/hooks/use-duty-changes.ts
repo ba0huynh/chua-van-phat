@@ -107,7 +107,8 @@ export function applyToMonth(
 
 export function applyToSummary(
 	summary: DutySummary,
-	myId: string,
+	/** Null when nobody is signed in. */
+	myId: string | null,
 	changes: DutyChange[],
 ): DutySummary {
 	return changes.reduce((current, change) => {

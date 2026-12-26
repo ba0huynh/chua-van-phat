@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
-import { and, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "#/db";
 import { passwordReset, session, user } from "#/db/schema";
 import { env } from "#/env";
 import { emailSchema, nameSchema, newPasswordSchema } from "#/lib/validation";
+import { EMAIL_TAKEN, isUniqueViolation } from "./db-errors.server";
 import { sendResetPasswordMail } from "./mail.server";
 import { hashPassword, verifyNothing, verifyPassword } from "./password.server";
 import { allowAttempt, clientIp } from "./rate-limit.server";
@@ -24,30 +25,52 @@ export const getSessionUser = createServerFn({ method: "GET" }).handler(() =>
 	getCurrentUser(),
 );
 
+/** People an administrator added who have no account yet. */
+export const listUnlinkedPeople = createServerFn({ method: "GET" }).handler(
+	() =>
+		db
+			.select({ id: user.id, name: user.name })
+			.from(user)
+			.where(isNull(user.email))
+			.orderBy(asc(user.name)),
+);
+
+/** Links the new account to someone already on the list, or adds a person. */
 export const signUp = createServerFn({ method: "POST" })
 	.validator(
 		z.object({
-			name: nameSchema,
+			person: z.union([
+				z.object({ id: z.uuid() }),
+				z.object({ name: nameSchema }),
+			]),
 			email: emailSchema,
 			password: newPasswordSchema,
 		}),
 	)
-	.handler(async ({ data }): Promise<Result> => {
+	.handler(async ({ data: { person, email, password } }): Promise<Result> => {
 		if (!allowAttempt(`signup:${clientIp()}`, 10, 15)) return fail(TOO_MANY);
 
-		const [created] = await db
-			.insert(user)
-			.values({
-				name: data.name,
-				email: data.email,
-				passwordHash: await hashPassword(data.password),
-			})
-			.onConflictDoNothing({ target: user.email })
-			.returning({ id: user.id });
-		if (!created) return fail("Email này đã có tài khoản.");
-
-		await startSession(created.id);
-		return ok;
+		const account = { email, passwordHash: await hashPassword(password) };
+		try {
+			const [signedUp] =
+				"id" in person
+					? await db
+							.update(user)
+							.set(account)
+							// Someone who already has an account can never be taken over.
+							.where(and(eq(user.id, person.id), isNull(user.email)))
+							.returning({ id: user.id })
+					: await db
+							.insert(user)
+							.values({ name: person.name, ...account })
+							.returning({ id: user.id });
+			if (!signedUp) return fail("Tên này vừa được nhận. Hãy chọn lại.");
+			await startSession(signedUp.id);
+			return ok;
+		} catch (error) {
+			if (isUniqueViolation(error)) return fail(EMAIL_TAKEN);
+			throw error;
+		}
 	});
 
 export const signIn = createServerFn({ method: "POST" })
@@ -65,7 +88,7 @@ export const signIn = createServerFn({ method: "POST" })
 			.select({ id: user.id, passwordHash: user.passwordHash })
 			.from(user)
 			.where(eq(user.email, data.email));
-		const matches = found
+		const matches = found?.passwordHash
 			? await verifyPassword(data.password, found.passwordHash)
 			: await verifyNothing(data.password);
 		if (!found || !matches) return fail("Email hoặc mật khẩu không đúng.");
@@ -80,7 +103,7 @@ export const signOut = createServerFn({ method: "POST" }).handler(() =>
 
 async function sendResetLink(email: string) {
 	const [found] = await db
-		.select({ id: user.id, name: user.name, email: user.email })
+		.select({ id: user.id, name: user.name })
 		.from(user)
 		.where(eq(user.email, email));
 	if (!found) return;
@@ -97,7 +120,7 @@ async function sendResetLink(email: string) {
 
 	const url = new URL("/reset-password", env.APP_URL);
 	url.searchParams.set("token", token);
-	await sendResetPasswordMail(found, url.href);
+	await sendResetPasswordMail({ name: found.name, email }, url.href);
 }
 
 export const requestPasswordReset = createServerFn({ method: "POST" })

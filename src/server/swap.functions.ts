@@ -7,6 +7,7 @@ import {
 	exists,
 	gte,
 	inArray,
+	isNotNull,
 	ne,
 	not,
 	or,
@@ -23,8 +24,7 @@ import {
 	swapRequest,
 	user,
 } from "#/db/schema";
-import { daysBetween, isDay, today } from "#/lib/dates";
-import { describeDay } from "#/lib/lunar";
+import { daysBetween, describeDay, isDay, today } from "#/lib/dates";
 import { formatAmount, MAX_AMOUNT, MAX_NOTE } from "#/lib/swap";
 import { notify } from "./push.server";
 import { allowAttempt } from "./rate-limit.server";
@@ -278,6 +278,8 @@ export const requestSwap = createServerFn({ method: "POST" })
 			.where(
 				and(
 					ne(user.id, me.id),
+					// People without an account cannot answer.
+					isNotNull(user.email),
 					not(
 						exists(
 							db

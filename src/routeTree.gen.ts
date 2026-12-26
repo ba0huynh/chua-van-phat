@@ -12,13 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
+import { Route as AppMemberRouteImport } from './routes/_app/_member'
 import { Route as AppDutyRouteImport } from './routes/_app/duty'
-import { Route as AppSwapsRouteImport } from './routes/_app/swaps'
-import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
 import { Route as AuthResetPasswordRouteImport } from './routes/_auth/reset-password'
 import { Route as AuthSignupRouteImport } from './routes/_auth/signup'
+import { Route as AppMemberSwapsRouteImport } from './routes/_app/_member/swaps'
+import { Route as AppMemberUsersRouteImport } from './routes/_app/_member/users'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,19 +34,13 @@ const AuthRoute = AuthRouteImport.update({
   id: '/_auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppMemberRoute = AppMemberRouteImport.update({
+  id: '/_member',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDutyRoute = AppDutyRouteImport.update({
   id: '/duty',
   path: '/duty',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSwapsRoute = AppSwapsRouteImport.update({
-  id: '/swaps',
-  path: '/swaps',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppUsersRoute = AppUsersRouteImport.update({
-  id: '/users',
-  path: '/users',
   getParentRoute: () => AppRoute,
 } as any)
 const AuthForgotPasswordRoute = AuthForgotPasswordRouteImport.update({
@@ -68,73 +63,85 @@ const AuthSignupRoute = AuthSignupRouteImport.update({
   path: '/signup',
   getParentRoute: () => AuthRoute,
 } as any)
+const AppMemberSwapsRoute = AppMemberSwapsRouteImport.update({
+  id: '/swaps',
+  path: '/swaps',
+  getParentRoute: () => AppMemberRoute,
+} as any)
+const AppMemberUsersRoute = AppMemberUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AppMemberRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/duty': typeof AppDutyRoute
-  '/swaps': typeof AppSwapsRoute
-  '/users': typeof AppUsersRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/signup': typeof AuthSignupRoute
+  '/swaps': typeof AppMemberSwapsRoute
+  '/users': typeof AppMemberUsersRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/duty': typeof AppDutyRoute
-  '/swaps': typeof AppSwapsRoute
-  '/users': typeof AppUsersRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
   '/reset-password': typeof AuthResetPasswordRoute
   '/signup': typeof AuthSignupRoute
+  '/swaps': typeof AppMemberSwapsRoute
+  '/users': typeof AppMemberUsersRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
+  '/_app/_member': typeof AppMemberRouteWithChildren
   '/_app/duty': typeof AppDutyRoute
-  '/_app/swaps': typeof AppSwapsRoute
-  '/_app/users': typeof AppUsersRoute
   '/_auth/forgot-password': typeof AuthForgotPasswordRoute
   '/_auth/login': typeof AuthLoginRoute
   '/_auth/reset-password': typeof AuthResetPasswordRoute
   '/_auth/signup': typeof AuthSignupRoute
+  '/_app/_member/swaps': typeof AppMemberSwapsRoute
+  '/_app/_member/users': typeof AppMemberUsersRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/duty'
-    | '/swaps'
-    | '/users'
     | '/forgot-password'
     | '/login'
     | '/reset-password'
     | '/signup'
+    | '/swaps'
+    | '/users'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/duty'
-    | '/swaps'
-    | '/users'
     | '/forgot-password'
     | '/login'
     | '/reset-password'
     | '/signup'
+    | '/swaps'
+    | '/users'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/_auth'
+    | '/_app/_member'
     | '/_app/duty'
-    | '/_app/swaps'
-    | '/_app/users'
     | '/_auth/forgot-password'
     | '/_auth/login'
     | '/_auth/reset-password'
     | '/_auth/signup'
+    | '/_app/_member/swaps'
+    | '/_app/_member/users'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -166,25 +173,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/_member': {
+      id: '/_app/_member'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppMemberRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/duty': {
       id: '/_app/duty'
       path: '/duty'
       fullPath: '/duty'
       preLoaderRoute: typeof AppDutyRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/swaps': {
-      id: '/_app/swaps'
-      path: '/swaps'
-      fullPath: '/swaps'
-      preLoaderRoute: typeof AppSwapsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/users': {
-      id: '/_app/users'
-      path: '/users'
-      fullPath: '/users'
-      preLoaderRoute: typeof AppUsersRouteImport
       parentRoute: typeof AppRoute
     }
     '/_auth/forgot-password': {
@@ -215,19 +215,45 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthSignupRouteImport
       parentRoute: typeof AuthRoute
     }
+    '/_app/_member/swaps': {
+      id: '/_app/_member/swaps'
+      path: '/swaps'
+      fullPath: '/swaps'
+      preLoaderRoute: typeof AppMemberSwapsRouteImport
+      parentRoute: typeof AppMemberRoute
+    }
+    '/_app/_member/users': {
+      id: '/_app/_member/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AppMemberUsersRouteImport
+      parentRoute: typeof AppMemberRoute
+    }
   }
 }
 
+interface AppMemberRouteChildren {
+  AppMemberSwapsRoute: typeof AppMemberSwapsRoute
+  AppMemberUsersRoute: typeof AppMemberUsersRoute
+}
+
+const AppMemberRouteChildren: AppMemberRouteChildren = {
+  AppMemberSwapsRoute: AppMemberSwapsRoute,
+  AppMemberUsersRoute: AppMemberUsersRoute,
+}
+
+const AppMemberRouteWithChildren = AppMemberRoute._addFileChildren(
+  AppMemberRouteChildren,
+)
+
 interface AppRouteChildren {
+  AppMemberRoute: typeof AppMemberRouteWithChildren
   AppDutyRoute: typeof AppDutyRoute
-  AppSwapsRoute: typeof AppSwapsRoute
-  AppUsersRoute: typeof AppUsersRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppMemberRoute: AppMemberRouteWithChildren,
   AppDutyRoute: AppDutyRoute,
-  AppSwapsRoute: AppSwapsRoute,
-  AppUsersRoute: AppUsersRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
