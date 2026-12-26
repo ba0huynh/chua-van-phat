@@ -5,12 +5,9 @@ import {
 	useSuspenseQuery,
 } from "@tanstack/react-query";
 
-import type { DayRange } from "#/components/duty-calendar";
-import { daysBetween } from "#/lib/dates";
+import { applyBusyChange, type BusyChange } from "#/lib/busy";
 import { busyDaysQuery } from "#/lib/queries";
 import { setBusyDays } from "#/server/swap.functions";
-
-type BusyChange = DayRange & { busy: boolean };
 
 const mutationKey = ["busy-change"];
 
@@ -31,17 +28,10 @@ export function useBusyDays() {
 			]),
 	});
 
-	const pending = useMutationState({
+	const busy = useMutationState({
 		filters: { mutationKey, status: "pending" },
 		select: (mutation) => mutation.state.variables as BusyChange,
-	});
+	}).reduce(applyBusyChange, saved);
 
-	const days = new Set(saved);
-	for (const { from, to, busy } of pending) {
-		for (const day of daysBetween(from, to)) {
-			if (busy) days.add(day);
-			else days.delete(day);
-		}
-	}
-	return { days, setBusy: mutate, failed: isError };
+	return { busy, change: mutate, failed: isError };
 }

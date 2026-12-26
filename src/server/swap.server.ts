@@ -1,7 +1,13 @@
-import { and, eq } from "drizzle-orm";
+import { type AnyColumn, and, eq, exists, or, sql } from "drizzle-orm";
 
 import { db } from "#/db";
-import { dutyShift, swapOffer, swapRequest } from "#/db/schema";
+import {
+	busyDay,
+	busyWeekly,
+	dutyShift,
+	swapOffer,
+	swapRequest,
+} from "#/db/schema";
 import { notify, type PushMessage } from "./push.server";
 
 // Kept apart from swap.functions.ts: even a type that mentions `db` there would
@@ -46,6 +52,33 @@ export async function changeRequest(
 		notify([userId], { ...message, path: PATH });
 	}
 	return { error };
+}
+
+/** Whether someone is busy on a day; the same rule as isBusy in lib/busy.ts. */
+export function isBusyOn(userId: AnyColumn | string, day: AnyColumn | string) {
+	const { startsOn, endsOn, days, skipped } = busyWeekly;
+	return sql`${or(
+		exists(
+			db
+				.select({ date: busyDay.date })
+				.from(busyDay)
+				.where(and(eq(busyDay.userId, userId), eq(busyDay.date, day))),
+		),
+		exists(
+			db
+				.select({ id: busyWeekly.id })
+				.from(busyWeekly)
+				.where(
+					and(
+						eq(busyWeekly.userId, userId),
+						sql`${day}::date >= ${startsOn}`,
+						sql`(${endsOn} is null or ${day}::date <= ${endsOn})`,
+						sql`(${day}::date - ${startsOn}) % 7 < ${days}`,
+						sql`${day}::date <> all(${skipped})`,
+					),
+				),
+		),
+	)}`;
 }
 
 /** Whether the requester still has the day. Also keeps it from moving. */

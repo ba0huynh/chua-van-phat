@@ -1,11 +1,13 @@
 import { useId, useState } from "react";
 
+import { AddBusy, RemoveBusy } from "#/components/busy-form";
 import type { DayRange } from "#/components/duty-calendar";
 import { FormError } from "#/components/field";
 import { SelectionPanel } from "#/components/selection-panel";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import { useSwapAction } from "#/hooks/use-swap-action";
+import { type Busy, type BusyChange, isBusy } from "#/lib/busy";
 import { daysBetween } from "#/lib/dates";
 import { MAX_NOTE } from "#/lib/swap";
 import { requestSwap } from "#/server/swap.functions";
@@ -17,8 +19,8 @@ export function SwapBar({
 	today,
 	isMyDuty,
 	isRequested,
-	busyDays,
-	onSetBusy,
+	busy,
+	onChangeBusy,
 	onRequested,
 	onClose,
 }: {
@@ -28,16 +30,17 @@ export function SwapBar({
 	/** A single day is selected, and I am on duty that day. */
 	isMyDuty: boolean;
 	isRequested: boolean;
-	busyDays: ReadonlySet<string>;
-	onSetBusy: (change: DayRange & { busy: boolean }) => void;
+	busy: Busy;
+	onChangeBusy: (change: BusyChange) => void;
 	onRequested: (told: number) => void;
 	onClose: () => void;
 }) {
 	const from = selection.from < today ? today : selection.from;
 	const { to } = selection;
 	const past = to < today;
+	const range = { from, to };
 	const allBusy =
-		!past && daysBetween(from, to).every((day) => busyDays.has(day));
+		!past && daysBetween(from, to).every((day) => isBusy(busy, day));
 
 	return (
 		<SelectionPanel
@@ -58,17 +61,11 @@ export function SwapBar({
 				) : (
 					<RequestForm date={from} onRequested={onRequested} />
 				)
+			) : allBusy ? (
+				<RemoveBusy range={range} busy={busy} onChange={onChangeBusy} />
 			) : (
-				<div className="flex flex-wrap items-center gap-3 px-4 py-3">
-					<p className="mr-auto min-w-0 flex-1 basis-56 text-sm text-muted-foreground">
-						{allBusy
-							? "Bạn đang báo bận, nên không nhận yêu cầu trực thay."
-							: "Khi báo bận, bạn sẽ không nhận yêu cầu trực thay."}
-					</p>
-					<Button onClick={() => onSetBusy({ from, to, busy: !allBusy })}>
-						{allBusy ? "Tôi rảnh lại" : "Báo bận"}
-					</Button>
-				</div>
+				// Starts over for other days, so its end date fits them.
+				<AddBusy key={to} range={range} onChange={onChangeBusy} />
 			)}
 		</SelectionPanel>
 	);

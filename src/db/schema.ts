@@ -143,6 +143,26 @@ export const busyDay = pgTable(
 	(t) => [primaryKey({ columns: [t.userId, t.date] })],
 );
 
+/** The same, every week: a few days in a row from `startsOn` on. */
+export const busyWeekly = pgTable(
+	"busy_weekly",
+	{
+		id: uuid().defaultRandom().primaryKey(),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		startsOn: date("starts_on", { mode: "string" }).notNull(),
+		/** How many days in a row each week, 1 to 7. */
+		days: integer().notNull(),
+		/** The last day it can fall on; null goes on forever. */
+		endsOn: date("ends_on", { mode: "string" }),
+		/** Days taken out again, one at a time. */
+		skipped: date({ mode: "string" }).array().default([]).notNull(),
+		createdAt: timestamps.createdAt,
+	},
+	(t) => [index("busy_weekly_user_id_idx").on(t.userId)],
+);
+
 /** The bank QR code others pay someone with. */
 export const bankQr = pgTable("bank_qr", {
 	userId: uuid("user_id")

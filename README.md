@@ -43,9 +43,9 @@ use HTTPS, and on iPhones it must first be added to the home screen.
 ## Swapping duty days
 
 On the swap page (`/swaps`), a member asks for a swap, everyone not marked busy that day
-is notified, and helpers answer with a price. The steps are described in
-`src/lib/swap.ts`. The site only records what people confirm; it never sees the bank
-transfer itself.
+is notified, and helpers answer with a price. Busy days can repeat every week; the rule
+for that is in `src/lib/busy.ts`. The steps of a swap are described in `src/lib/swap.ts`.
+The site only records what people confirm; it never sees the bank transfer itself.
 
 ## Roles and permissions
 

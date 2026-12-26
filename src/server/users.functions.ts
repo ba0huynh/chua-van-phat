@@ -5,6 +5,8 @@ import { z } from "zod";
 import { db } from "#/db";
 import {
 	bankQr,
+	busyDay,
+	busyWeekly,
 	passwordReset,
 	pushDevice,
 	session,
@@ -160,6 +162,8 @@ export const unlinkUser = createServerFn({ method: "POST" })
 			await tx.delete(passwordReset).where(eq(passwordReset.userId, userId));
 			await tx.delete(pushDevice).where(eq(pushDevice.userId, userId));
 			await tx.delete(bankQr).where(eq(bankQr.userId, userId));
+			await tx.delete(busyDay).where(eq(busyDay.userId, userId));
+			await tx.delete(busyWeekly).where(eq(busyWeekly.userId, userId));
 		});
 	});
 

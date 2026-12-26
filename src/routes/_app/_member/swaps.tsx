@@ -9,7 +9,8 @@ import { FormError } from "#/components/field";
 import { SwapBar } from "#/components/swap-bar";
 import { SwapCard } from "#/components/swap-card";
 import { useBusyDays } from "#/hooks/use-busy-days";
-import { monthSearch, today } from "#/lib/dates";
+import { isBusy } from "#/lib/busy";
+import { daysBetween, monthBounds, monthSearch, today } from "#/lib/dates";
 import { busyDaysQuery, dutyMonthQuery, swapsQuery } from "#/lib/queries";
 
 export const Route = createFileRoute("/_app/_member/swaps")({
@@ -33,7 +34,8 @@ function SwapsPage() {
 	const { month, today } = Route.useLoaderData();
 	const { data: shifts } = useSuspenseQuery(dutyMonthQuery(month));
 	const { data: swaps } = useSuspenseQuery(swapsQuery);
-	const busy = useBusyDays();
+	const { busy, change: changeBusy, failed: busyFailed } = useBusyDays();
+	const { first, last } = monthBounds(month);
 
 	const [selection, setSelection] = useState<DayRange | null>(null);
 	const [dragging, setDragging] = useState(false);
@@ -43,7 +45,9 @@ function SwapsPage() {
 		swaps.filter(({ isMine }) => isMine).map(({ date }) => date),
 	);
 	const marks = new Map([
-		...[...busy.days].map((day) => [day, "Bận"] as const),
+		...daysBetween(first, last)
+			.filter((day) => day >= today && isBusy(busy, day))
+			.map((day) => [day, "Bận"] as const),
 		...[...requested].map((day) => [day, "Xin đổi"] as const),
 	]);
 	const selectedShift =
@@ -82,7 +86,7 @@ function SwapsPage() {
 					ngày khác để báo bận.
 				</p>
 				<FormError>
-					{busy.failed && "Không lưu được ngày bận, đã trả lại như cũ."}
+					{busyFailed && "Không lưu được ngày bận, đã trả lại như cũ."}
 				</FormError>
 				<DutyCalendar
 					month={month}
@@ -104,9 +108,9 @@ function SwapsPage() {
 						today={today}
 						isMyDuty={selectedShift?.userId === user.id}
 						isRequested={requested.has(selection.from)}
-						busyDays={busy.days}
-						onSetBusy={(change) => {
-							busy.setBusy(change);
+						busy={busy}
+						onChangeBusy={(change) => {
+							changeBusy(change);
 							setSelection(null);
 						}}
 						onRequested={(count) => {

@@ -41,6 +41,10 @@ export const monthSearch = (
 export const addDays = (day: string, by: number) =>
 	fromMs(toMs(day) + by * DAY_MS);
 
+/** 0 for the same day, negative when `to` is earlier. */
+export const daysApart = (from: string, to: string) =>
+	(toMs(to) - toMs(from)) / DAY_MS;
+
 /** Every day from `from` to `to`, both included. */
 export function daysBetween(from: string, to: string): string[] {
 	const days: string[] = [];

@@ -36,6 +36,13 @@
       "when": 1798291562185,
       "tag": "0004_members_without_account",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798294829884,
+      "tag": "0005_weekly_busy_days",
+      "breakpoints": true
     }
   ]
 }

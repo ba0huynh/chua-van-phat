@@ -8,6 +8,7 @@ import {
 	gte,
 	inArray,
 	isNotNull,
+	isNull,
 	ne,
 	not,
 	or,
@@ -19,12 +20,20 @@ import { db } from "#/db";
 import {
 	bankQr,
 	busyDay,
+	busyWeekly,
 	dutyShift,
 	swapOffer,
 	swapRequest,
 	user,
 } from "#/db/schema";
-import { daysBetween, describeDay, isDay, today } from "#/lib/dates";
+import {
+	newWeekly,
+	REMOVE_SCOPES,
+	recursOn,
+	recursWithin,
+	removeFromWeekly,
+} from "#/lib/busy";
+import { daysApart, daysBetween, describeDay, isDay, today } from "#/lib/dates";
 import { formatAmount, MAX_AMOUNT, MAX_NOTE } from "#/lib/swap";
 import { notify } from "./push.server";
 import { allowAttempt } from "./rate-limit.server";
@@ -34,6 +43,7 @@ import {
 	changeRequest,
 	chosenAmount,
 	fail,
+	isBusyOn,
 	MOVED,
 	ok,
 	PATH,
@@ -53,38 +63,120 @@ const amountSchema = z.number().int().min(0).max(MAX_AMOUNT);
 export const getBusyDays = createServerFn({ method: "GET" }).handler(
 	async () => {
 		const me = await requirePermission("duty:swap");
-		const rows = await db
-			.select({ date: busyDay.date })
-			.from(busyDay)
-			.where(and(eq(busyDay.userId, me.id), gte(busyDay.date, today())))
-			.orderBy(asc(busyDay.date));
-		return rows.map((row) => row.date);
+		const now = today();
+		const [days, weekly] = await Promise.all([
+			db
+				.select({ date: busyDay.date })
+				.from(busyDay)
+				.where(and(eq(busyDay.userId, me.id), gte(busyDay.date, now)))
+				.orderBy(asc(busyDay.date)),
+			db
+				.select({
+					startsOn: busyWeekly.startsOn,
+					days: busyWeekly.days,
+					endsOn: busyWeekly.endsOn,
+					skipped: busyWeekly.skipped,
+				})
+				.from(busyWeekly)
+				.where(
+					and(
+						eq(busyWeekly.userId, me.id),
+						or(isNull(busyWeekly.endsOn), gte(busyWeekly.endsOn, now)),
+					),
+				)
+				.orderBy(asc(busyWeekly.createdAt)),
+		]);
+		return { days: days.map((row) => row.date), weekly };
 	},
 );
 
-export const setBusyDays = createServerFn({ method: "POST" })
-	.validator(
-		z
-			.object({ from: daySchema, to: daySchema, busy: z.boolean() })
-			.refine(
-				({ from, to }) =>
-					from <= to &&
-					Date.parse(to) - Date.parse(from) < MAX_BUSY_DAYS * 86_400_000,
-				"Khoảng ngày không hợp lệ.",
-			),
+const busyChangeSchema = z
+	.object({ from: daySchema, to: daySchema })
+	.and(
+		z.discriminatedUnion("type", [
+			z.object({
+				type: z.literal("add"),
+				repeat: z.object({ endsOn: daySchema.nullable() }).nullable(),
+			}),
+			z.object({ type: z.literal("remove"), scope: z.enum(REMOVE_SCOPES) }),
+		]),
 	)
-	.handler(async ({ data: { from, to, busy } }) => {
+	.refine((change) => {
+		const days = daysApart(change.from, change.to) + 1;
+		if (change.type === "remove" || !change.repeat) {
+			return days >= 1 && days <= MAX_BUSY_DAYS;
+		}
+		const { endsOn } = change.repeat;
+		return days >= 1 && days <= 7 && (!endsOn || endsOn >= change.to);
+	}, "Khoảng ngày không hợp lệ.");
+
+/** Saves what applyBusyChange in lib/busy.ts shows. */
+export const setBusyDays = createServerFn({ method: "POST" })
+	.validator(busyChangeSchema)
+	.handler(async ({ data: change }) => {
 		const me = await requirePermission("duty:swap");
-		if (busy) {
-			await db
-				.insert(busyDay)
-				.values(daysBetween(from, to).map((date) => ({ userId: me.id, date })))
-				.onConflictDoNothing();
-		} else {
-			await db
+		const { from, to } = change;
+		await db.transaction(async (tx) => {
+			// Each change builds on the ones before, so they take turns.
+			await tx
+				.select({ id: user.id })
+				.from(user)
+				.where(eq(user.id, me.id))
+				.for("no key update");
+
+			if (change.type === "add" && change.repeat) {
+				const added = newWeekly(change, change.repeat.endsOn);
+				await tx.insert(busyWeekly).values({ userId: me.id, ...added });
+				// Days it covers now belong to it, so removing it frees them too.
+				const single = await tx
+					.select({ date: busyDay.date })
+					.from(busyDay)
+					.where(and(eq(busyDay.userId, me.id), gte(busyDay.date, from)));
+				const covered = single
+					.map(({ date }) => date)
+					.filter((day) => recursOn(added, day));
+				await tx
+					.delete(busyDay)
+					.where(
+						and(eq(busyDay.userId, me.id), inArray(busyDay.date, covered)),
+					);
+				return;
+			}
+
+			const weekly = await tx
+				.select()
+				.from(busyWeekly)
+				.where(eq(busyWeekly.userId, me.id));
+
+			if (change.type === "add") {
+				const days = daysBetween(from, to).filter(
+					(day) => !weekly.some((one) => recursOn(one, day)),
+				);
+				if (days.length === 0) return;
+				await tx
+					.insert(busyDay)
+					.values(days.map((date) => ({ userId: me.id, date })))
+					.onConflictDoNothing();
+				return;
+			}
+
+			await tx
 				.delete(busyDay)
 				.where(and(eq(busyDay.userId, me.id), between(busyDay.date, from, to)));
-		}
+			for (const one of weekly) {
+				if (!recursWithin(one, change)) continue;
+				const left = removeFromWeekly(one, change, change.scope);
+				if (left) {
+					const { endsOn, skipped } = left;
+					await tx
+						.update(busyWeekly)
+						.set({ endsOn, skipped })
+						.where(eq(busyWeekly.id, one.id));
+				} else {
+					await tx.delete(busyWeekly).where(eq(busyWeekly.id, one.id));
+				}
+			}
+		});
 	});
 
 // Bank QR codes
@@ -158,14 +250,7 @@ export const listSwaps = createServerFn({ method: "GET" }).handler(async () => {
 	const requester = alias(user, "requester");
 	const helper = alias(user, "helper");
 
-	const iAmBusy = exists(
-		db
-			.select({ date: busyDay.date })
-			.from(busyDay)
-			.where(
-				and(eq(busyDay.userId, me.id), eq(busyDay.date, swapRequest.date)),
-			),
-	);
+	const iAmBusy = isBusyOn(me.id, swapRequest.date);
 	const iOffered = exists(
 		db
 			.select({ userId: swapOffer.userId })
@@ -280,16 +365,7 @@ export const requestSwap = createServerFn({ method: "POST" })
 					ne(user.id, me.id),
 					// People without an account cannot answer.
 					isNotNull(user.email),
-					not(
-						exists(
-							db
-								.select({ date: busyDay.date })
-								.from(busyDay)
-								.where(
-									and(eq(busyDay.userId, user.id), eq(busyDay.date, date)),
-								),
-						),
-					),
+					not(isBusyOn(user.id, date)),
 				),
 			);
 		if (free.length > 0) {
