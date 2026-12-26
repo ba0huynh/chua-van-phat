@@ -6,20 +6,35 @@ import {
 import { useState } from "react";
 
 import type { Shift } from "#/components/duty-calendar";
-import { type DutyPlan, planDays } from "#/lib/duty-plan";
+import { type DutyPlan, extendTurn, planDays } from "#/lib/duty-plan";
 import { dutyKey } from "#/lib/queries";
-import { assignDuty, type getDutySummary } from "#/server/duty.functions";
+import {
+	assignDuty,
+	extendDuty,
+	type getDutySummary,
+} from "#/server/duty.functions";
 
 export interface Person {
 	id: string;
 	name: string;
 }
 
-export type DutyChange = DutyPlan<Person>;
+type Assign = { type: "assign" } & DutyPlan<Person>;
+type Extend = { type: "extend"; date: string; person: Person; days: number };
+export type DutyChange = Assign | Extend;
 
 type DutySummary = Awaited<ReturnType<typeof getDutySummary>>;
 
 const mutationKey = ["duty-change"];
+
+function saveChange(change: DutyChange) {
+	if (change.type === "extend") {
+		const { date, person, days } = change;
+		return extendDuty({ data: { date, userId: person.id, days } });
+	}
+	const { from, to, people } = change;
+	return assignDuty({ data: { from, to, people: people.map(({ id }) => id) } });
+}
 
 /**
  * Optimistic roster changes. Unsaved changes are never written to the query
@@ -34,10 +49,7 @@ export function useDutyChanges() {
 		mutationKey,
 		// Saves run one at a time, so overlapping changes land in click order.
 		scope: { id: "duty-change" },
-		mutationFn: (change: DutyChange) =>
-			assignDuty({
-				data: { ...change, people: change.people.map(({ id }) => id) },
-			}),
+		mutationFn: saveChange,
 		onMutate: () => setFailed(null),
 		onError: (_error, change) => setFailed(change),
 		// Awaited, so a change stays applied until the saved data has arrived.
@@ -53,8 +65,30 @@ export function useDutyChanges() {
 	return { save: mutate, pending, failed };
 }
 
-const covers = (change: DutyChange, day: string) =>
+const covers = (change: Assign, day: string) =>
 	day >= change.from && day <= change.to;
+
+const newShift = (date: string, { id, name }: Person): Shift => ({
+	date,
+	userId: id,
+	name,
+	previousName: null,
+});
+
+function applyExtend(shifts: Shift[], month: string, change: Extend): Shift[] {
+	// Later months also depend on days not loaded here, and wait for the save.
+	if (!change.date.startsWith(month)) return shifts;
+	const roster = new Map(shifts.map((shift) => [shift.date, shift]));
+	if (roster.get(change.date)?.userId !== change.person.id) return shifts;
+	for (const { date, person } of extendTurn(roster, {
+		date: change.date,
+		days: change.days,
+		person: newShift(change.date, change.person),
+	})) {
+		if (date.startsWith(month)) roster.set(date, { ...person, date });
+	}
+	return [...roster.values()];
+}
 
 export function applyToMonth(
 	shifts: Shift[],
@@ -62,14 +96,11 @@ export function applyToMonth(
 	changes: DutyChange[],
 ): Shift[] {
 	return changes.reduce((current, change) => {
+		if (change.type === "extend") return applyExtend(current, month, change);
 		const kept = current.filter((shift) => !covers(change, shift.date));
 		const added = planDays(change)
 			.filter(({ date }) => date.startsWith(month))
-			.map(({ date, person }) => ({
-				date,
-				userId: person.id,
-				name: person.name,
-			}));
+			.map(({ date, person }) => newShift(date, person));
 		return [...kept, ...added];
 	}, shifts);
 }
@@ -80,6 +111,8 @@ export function applyToSummary(
 	changes: DutyChange[],
 ): DutySummary {
 	return changes.reduce((current, change) => {
+		// Needs the whole roster, so this one waits for the save.
+		if (change.type === "extend") return current;
 		const { today } = current;
 		const days = planDays(change);
 		const onDuty = days.find(({ date }) => date === today);
@@ -87,7 +120,7 @@ export function applyToSummary(
 			today,
 			onDuty: covers(change, today)
 				? onDuty
-					? { date: today, userId: onDuty.person.id, name: onDuty.person.name }
+					? newShift(today, onDuty.person)
 					: null
 				: current.onDuty,
 			myDays: [

@@ -1,9 +1,10 @@
 import { noop, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
 import { type DayRange, DutyCalendar } from "#/components/duty-calendar";
+import { MonthNav } from "#/components/month-nav";
+import { PushToggle } from "#/components/push-toggle";
 import { TodayLeaf } from "#/components/today-leaf";
 import { Button } from "#/components/ui/button";
 import {
@@ -17,7 +18,7 @@ import {
 	formatDay,
 	formatMonth,
 	formatRange,
-	isMonth,
+	monthSearch,
 	shiftMonth,
 	today,
 	WEEKDAYS_LONG,
@@ -41,12 +42,7 @@ const RotationOrder = lazy(async () => ({
 }));
 
 export const Route = createFileRoute("/_app/duty")({
-	validateSearch: (search): { month?: string } => ({
-		month:
-			typeof search.month === "string" && isMonth(search.month)
-				? search.month
-				: undefined,
-	}),
+	validateSearch: monthSearch,
 	loaderDeps: ({ search }) => ({ month: search.month }),
 	loader: async ({ context: { queryClient, user }, deps }) => {
 		const month = deps.month ?? today().slice(0, 7);
@@ -85,7 +81,7 @@ function DutyPage() {
 	const myNextDay = summary.myDays.at(0);
 
 	const [selection, setSelection] = useState<DayRange | null>(null);
-	const [awaitingEnd, setAwaitingEnd] = useState(false);
+	const [dragging, setDragging] = useState(false);
 
 	// Load what is likely needed next, so changing month is instant.
 	useEffect(() => {
@@ -97,28 +93,14 @@ function DutyPage() {
 		if (canManage) void loadAssignBar();
 	}, [canManage]);
 
-	// The first click picks a day; the next one stretches it into a range.
-	function pick(day: string) {
-		if (selection && awaitingEnd) {
-			const start = selection.from;
-			setSelection(
-				day < start ? { from: day, to: start } : { from: start, to: day },
-			);
-			setAwaitingEnd(false);
-		} else {
-			setSelection({ from: day, to: day });
-			setAwaitingEnd(true);
-		}
-	}
-
-	function clearSelection() {
-		setSelection(null);
-		setAwaitingEnd(false);
+	function select(range: DayRange, stillDragging: boolean) {
+		setSelection(range);
+		setDragging(stillDragging);
 	}
 
 	function saveSelection(change: DutyChange) {
 		save(change);
-		clearSelection();
+		setSelection(null);
 	}
 
 	return (
@@ -127,6 +109,7 @@ function DutyPage() {
 				<TodayLeaf
 					today={summary.today}
 					name={summary.onDuty?.name ?? null}
+					previousName={summary.onDuty?.previousName ?? null}
 					isMe={summary.onDuty?.userId === user.id}
 				/>
 				<p className="text-sm leading-relaxed">
@@ -135,7 +118,20 @@ function DutyPage() {
 							? "Hôm nay đến lượt bạn trực."
 							: `Lượt trực tới của bạn: ${WEEKDAYS_LONG[weekdayIndex(myNextDay)].toLowerCase()}, ${formatDay(myNextDay)}.`
 						: "Bạn chưa có lượt trực nào sắp tới."}
+					{myNextDay && (
+						<>
+							{" "}
+							<Link
+								to="/swaps"
+								search={{ month: myNextDay.slice(0, 7) }}
+								className="font-medium underline underline-offset-4"
+							>
+								Xin đổi ca
+							</Link>
+						</>
+					)}
 				</p>
+				<PushToggle userId={user.id} />
 			</div>
 
 			<div className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
@@ -143,36 +139,14 @@ function DutyPage() {
 					<h1 className="mr-auto text-2xl font-semibold">
 						Trực nhà {formatMonth(month).toLowerCase()}
 					</h1>
-					<nav aria-label="Chọn tháng" className="flex gap-2">
-						<Button asChild variant="outline" size="icon">
-							<Link
-								to="/duty"
-								search={{ month: shiftMonth(month, -1) }}
-								aria-label="Tháng trước"
-							>
-								<ChevronLeftIcon />
-							</Link>
-						</Button>
-						<Button asChild variant="outline">
-							<Link to="/duty">Tháng này</Link>
-						</Button>
-						<Button asChild variant="outline" size="icon">
-							<Link
-								to="/duty"
-								search={{ month: shiftMonth(month, 1) }}
-								aria-label="Tháng sau"
-							>
-								<ChevronRightIcon />
-							</Link>
-						</Button>
-					</nav>
+					<MonthNav to="/duty" month={month} />
 				</div>
 
 				{canManage && (
 					<div className="mb-4 flex flex-wrap justify-between gap-2 text-sm text-muted-foreground">
 						<p>
-							Bấm một ngày để phân công hoặc bắt đầu thứ tự trực. Bấm thêm ngày
-							cuối để chọn cả khoảng.
+							Bấm một ngày để phân công, cho trực thêm hoặc bắt đầu thứ tự trực.
+							Nhấn giữ rồi kéo để chọn nhiều ngày.
 						</p>
 						<output>{pending.length > 0 && "Đang lưu…"}</output>
 					</div>
@@ -184,12 +158,20 @@ function DutyPage() {
 						className="mb-4 flex flex-wrap items-center gap-3 rounded-md border border-destructive bg-card px-4 py-3 text-sm"
 					>
 						<p className="mr-auto">
-							Không lưu được thay đổi cho {formatRange(failed).toLowerCase()},
-							lịch đã trả lại như cũ.
+							Không lưu được thay đổi cho{" "}
+							{formatRange(
+								failed.type === "extend"
+									? { from: failed.date, to: failed.date }
+									: failed,
+							).toLowerCase()}
+							, lịch đã trả lại như cũ.
 						</p>
-						<Button size="sm" variant="outline" onClick={() => save(failed)}>
-							Thử lại
-						</Button>
+						{/* If only the reply was lost, trying again would extend twice. */}
+						{failed.type === "assign" && (
+							<Button size="sm" variant="outline" onClick={() => save(failed)}>
+								Thử lại
+							</Button>
+						)}
 					</div>
 				)}
 
@@ -199,15 +181,21 @@ function DutyPage() {
 					today={summary.today}
 					myId={user.id}
 					selection={selection}
-					onPick={canManage ? pick : undefined}
+					onSelect={canManage ? select : undefined}
 				/>
 
 				{canManage && selection && (
 					<Suspense>
 						<AssignBar
+							hidden={dragging}
 							selection={selection}
+							shift={
+								selection.from === selection.to
+									? shifts.find(({ date }) => date === selection.from)
+									: undefined
+							}
 							rotation={rotation.order ?? []}
-							onCancel={clearSelection}
+							onCancel={() => setSelection(null)}
 							onSave={saveSelection}
 						/>
 					</Suspense>

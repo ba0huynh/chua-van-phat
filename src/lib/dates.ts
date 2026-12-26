@@ -16,7 +16,7 @@ const toMs = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const fromMs = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /** Today in Vietnam, whatever time zone the server or browser is in. */
-export const today = () => todayFormat.format(new Date());
+export const today = (now = new Date()) => todayFormat.format(now);
 
 export function isDay(value: string): boolean {
 	return (
@@ -27,6 +27,19 @@ export function isDay(value: string): boolean {
 }
 
 export const isMonth = (value: string) => isDay(`${value}-01`);
+
+/** For `validateSearch` on pages that show one month. */
+export const monthSearch = (
+	search: Record<string, unknown>,
+): { month?: string } => ({
+	month:
+		typeof search.month === "string" && isMonth(search.month)
+			? search.month
+			: undefined,
+});
+
+export const addDays = (day: string, by: number) =>
+	fromMs(toMs(day) + by * DAY_MS);
 
 /** Every day from `from` to `to`, both included. */
 export function daysBetween(from: string, to: string): string[] {
@@ -69,6 +82,12 @@ export const dayOfMonth = (day: string) => Number(day.slice(8));
 export const formatDay = (day: string) =>
 	`${dayOfMonth(day)}/${Number(day.slice(5, 7))}`;
 
+/** Like `formatDay`, with the year when `start` is in another one: `7/1/2027` */
+export const formatDayAfter = (day: string, start: string) =>
+	day.slice(0, 4) === start.slice(0, 4)
+		? formatDay(day)
+		: `${formatDay(day)}/${day.slice(0, 4)}`;
+
 /** `2026-12` → `Tháng 12, 2026` */
 export const formatMonth = (month: string) =>
 	`Tháng ${Number(month.slice(5, 7))}, ${month.slice(0, 4)}`;
@@ -77,4 +96,4 @@ export const formatMonth = (month: string) =>
 export const formatRange = ({ from, to }: { from: string; to: string }) =>
 	from === to
 		? `Ngày ${formatDay(from)}`
-		: `${formatDay(from)} đến ${formatDay(to)}`;
+		: `${formatDay(from)} đến ${formatDayAfter(to, from)}`;

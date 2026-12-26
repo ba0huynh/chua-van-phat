@@ -16,6 +16,14 @@ export const env = createEnv({
 		SMTP_TLS: z.stringbool().default(true),
 		MAIL_FROM_ADDRESS: z.email().optional(),
 		MAIL_FROM_NAME: z.string().optional(),
+
+		/** Push notifications stay off until all of these are set. */
+		FCM_PROJECT_ID: z.string().optional(),
+		FCM_CLIENT_EMAIL: z.string().optional(),
+		FCM_PRIVATE_KEY: z.string().optional(),
+		FCM_SENDER_ID: z.string().optional(),
+		FCM_WEB_API_KEY: z.string().optional(),
+		FCM_WEB_APP_ID: z.string().optional(),
 	},
 
 	clientPrefix: "VITE_",

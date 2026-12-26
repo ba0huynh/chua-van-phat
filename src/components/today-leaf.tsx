@@ -11,10 +11,12 @@ import { cn } from "#/lib/utils";
 export function TodayLeaf({
 	today,
 	name,
+	previousName,
 	isMe,
 }: {
 	today: string;
 	name: string | null;
+	previousName: string | null;
 	isMe: boolean;
 }) {
 	const weekday = weekdayIndex(today);
@@ -50,6 +52,9 @@ export function TodayLeaf({
 				)}
 			>
 				<p className="text-sm text-muted-foreground">Trực nhà hôm nay</p>
+				{previousName && (
+					<p className="mt-1 text-sm break-words">{previousName} →</p>
+				)}
 				<p className="mt-1 text-2xl font-semibold text-balance break-words">
 					{name ?? "Chưa phân công"}
 				</p>

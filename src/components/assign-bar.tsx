@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import type { DayRange } from "#/components/duty-calendar";
+import type { DayRange, Shift } from "#/components/duty-calendar";
 import { Button } from "#/components/ui/button";
 import { Input } from "#/components/ui/input";
 import {
@@ -12,18 +12,34 @@ import {
 	SelectValue,
 } from "#/components/ui/select";
 import type { DutyChange, Person } from "#/hooks/use-duty-changes";
-import { daysBetween, formatDay, formatRange, monthBounds } from "#/lib/dates";
+import {
+	addDays,
+	daysBetween,
+	formatDay,
+	formatDayAfter,
+	formatRange,
+	isDay,
+} from "#/lib/dates";
+import { MAX_EXTEND_DAYS, MAX_PLAN_DAYS } from "#/lib/duty-plan";
 import { dutyMembersQuery } from "#/lib/queries";
+import { cn } from "#/lib/utils";
 
-const MAX_DAYS_EACH = 31;
+const isCount = (value: number, max: number) =>
+	Number.isInteger(value) && value >= 1 && value <= max;
 
 export function AssignBar({
+	hidden,
 	selection,
+	shift,
 	rotation,
 	onSave,
 	onCancel,
 }: {
+	/** Out of the way while dragging, but keeping its space so nothing jumps. */
+	hidden: boolean;
 	selection: DayRange;
+	/** Who is on duty, when a single assigned day is selected. */
+	shift: Shift | undefined;
 	rotation: Person[];
 	onSave: (change: DutyChange) => void;
 	onCancel: () => void;
@@ -33,7 +49,10 @@ export function AssignBar({
 	return (
 		<section
 			aria-label="Phân công trực nhà"
-			className="sticky bottom-4 z-10 mt-4 divide-y rounded-md border border-primary bg-card shadow-lg"
+			className={cn(
+				"sticky bottom-4 z-10 mt-4 max-h-[65dvh] divide-y overflow-y-auto rounded-md border border-primary bg-card shadow-lg",
+				hidden && "invisible",
+			)}
 		>
 			<div className="flex flex-wrap items-center gap-2 px-4 py-3">
 				<p className="mr-auto font-semibold tabular-nums">
@@ -42,7 +61,7 @@ export function AssignBar({
 				</p>
 				<Button
 					variant="outline"
-					onClick={() => onSave({ ...selection, people: [], daysEach: 1 })}
+					onClick={() => onSave({ type: "assign", ...selection, people: [] })}
 				>
 					Xóa phân công
 				</Button>
@@ -50,9 +69,63 @@ export function AssignBar({
 					Hủy
 				</Button>
 			</div>
+			{shift && <ExtendTurn shift={shift} onSave={onSave} />}
 			<OnePerson selection={selection} onSave={onSave} />
 			<Rotation selection={selection} rotation={rotation} onSave={onSave} />
 		</section>
+	);
+}
+
+function ExtendTurn({
+	shift,
+	onSave,
+}: {
+	shift: Shift;
+	onSave: (change: DutyChange) => void;
+}) {
+	const inputId = useId();
+	const [value, setValue] = useState("1");
+	const days = Number(value);
+	const valid = isCount(days, MAX_EXTEND_DAYS);
+	const { date, userId, name } = shift;
+
+	return (
+		<form
+			noValidate
+			className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (!valid) return;
+				onSave({ type: "extend", date, person: { id: userId, name }, days });
+			}}
+		>
+			<label
+				htmlFor={inputId}
+				className="w-full text-sm font-medium sm:w-auto sm:min-w-24"
+			>
+				{name} trực thêm
+			</label>
+			<div className="flex items-center gap-2 text-sm">
+				<Input
+					id={inputId}
+					type="number"
+					min={1}
+					max={MAX_EXTEND_DAYS}
+					value={value}
+					onChange={(event) => setValue(event.target.value)}
+					className="w-16"
+				/>
+				ngày
+			</div>
+			<Button type="submit" className="ml-auto" disabled={!valid}>
+				Trực thêm
+			</Button>
+			<p className="w-full text-sm text-muted-foreground">
+				{valid
+					? `Những người trực ngay sau đó lùi lại ${days} ngày.`
+					: `Hãy điền từ 1 đến ${MAX_EXTEND_DAYS} ngày.`}
+			</p>
+		</form>
 	);
 }
 
@@ -69,7 +142,7 @@ function OnePerson({
 
 	return (
 		<div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-			<p className="w-full text-sm font-medium sm:w-24">Một người</p>
+			<p className="hidden w-24 text-sm font-medium sm:block">Một người</p>
 			<Select value={userId} onValueChange={setUserId} disabled={!members}>
 				<SelectTrigger
 					aria-label="Người trực"
@@ -96,9 +169,9 @@ function OnePerson({
 				onClick={() =>
 					person &&
 					onSave({
+						type: "assign",
 						...selection,
 						people: [{ id: person.id, name: person.name }],
-						daysEach: 1,
 					})
 				}
 			>
@@ -108,7 +181,12 @@ function OnePerson({
 	);
 }
 
-/** Fills the selected range, or from the selected day to the end of its month. */
+type EndType = "rounds" | "date";
+
+/**
+ * Takes turns from the selected day until everyone has had a number of rounds,
+ * or until a date. Selecting several days sets that date.
+ */
 function Rotation({
 	selection,
 	rotation,
@@ -118,9 +196,14 @@ function Rotation({
 	rotation: Person[];
 	onSave: (change: DutyChange) => void;
 }) {
-	const daysEachId = useId();
 	const [firstId, setFirstId] = useState<string | null>(null);
-	const [daysEach, setDaysEach] = useState("1");
+	const [rounds, setRounds] = useState("1");
+	/** Holds for one selection only; a new one sets the end again. */
+	const [end, setEnd] = useState<{
+		selection: DayRange;
+		type: EndType;
+		date: string;
+	} | null>(null);
 
 	if (rotation.length === 0) {
 		return (
@@ -131,33 +214,54 @@ function Rotation({
 	}
 
 	const { from } = selection;
-	const to =
-		from === selection.to ? monthBounds(from.slice(0, 7)).last : selection.to;
 	// Falls back to the top of the list, also when the chosen person was removed.
 	const firstIndex = Math.max(
 		rotation.findIndex(({ id }) => id === firstId),
 		0,
 	);
-	const days = Number(daysEach);
-	const valid = Number.isInteger(days) && days >= 1 && days <= MAX_DAYS_EACH;
+	const { type: endType, date: endDate } =
+		end?.selection === selection
+			? end
+			: {
+					type: from === selection.to ? ("rounds" as const) : ("date" as const),
+					date: selection.to,
+				};
+	const lastDay = addDays(from, MAX_PLAN_DAYS - 1);
+
+	let to: string | null = null;
+	if (endType === "date") {
+		if (isDay(endDate)) to = endDate;
+	} else if (isCount(Number(rounds), MAX_PLAN_DAYS)) {
+		to = addDays(from, Number(rounds) * rotation.length - 1);
+	}
+	const problem =
+		to === null
+			? "Hãy điền lúc kết thúc."
+			: to < from
+				? `Ngày kết thúc phải từ ${formatDay(from)} trở đi.`
+				: to > lastDay
+					? `Mỗi lần chỉ xếp được tối đa ${MAX_PLAN_DAYS} ngày.`
+					: null;
 
 	return (
 		<form
+			noValidate
 			className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3"
 			onSubmit={(event) => {
 				event.preventDefault();
+				if (to === null || problem) return;
 				onSave({
+					type: "assign",
 					from,
 					to,
 					people: [
 						...rotation.slice(firstIndex),
 						...rotation.slice(0, firstIndex),
 					],
-					daysEach: days,
 				});
 			}}
 		>
-			<p className="w-full text-sm font-medium sm:w-24">Theo thứ tự</p>
+			<p className="hidden w-24 text-sm font-medium sm:block">Theo thứ tự</p>
 			<Select value={rotation[firstIndex].id} onValueChange={setFirstId}>
 				<SelectTrigger aria-label="Bắt đầu với" className="w-full sm:w-56">
 					<span className="truncate">
@@ -172,26 +276,59 @@ function Rotation({
 					))}
 				</SelectContent>
 			</Select>
-			<div className="flex items-center gap-2 text-sm">
-				<label htmlFor={daysEachId}>Mỗi người</label>
-				<Input
-					id={daysEachId}
-					type="number"
-					min={1}
-					max={MAX_DAYS_EACH}
-					required
-					value={daysEach}
-					onChange={(event) => setDaysEach(event.target.value)}
-					className="w-16"
-				/>
-				ngày
+			<div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 text-sm sm:pl-27 xl:w-auto xl:pl-0">
+				<Select
+					value={endType}
+					onValueChange={(type) =>
+						setEnd({ selection, type: type as EndType, date: endDate })
+					}
+				>
+					<SelectTrigger
+						aria-label="Kết thúc"
+						className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+					>
+						<SelectValue />
+					</SelectTrigger>
+					<SelectContent position="popper">
+						<SelectItem value="rounds">Kết thúc sau số vòng</SelectItem>
+						<SelectItem value="date">Kết thúc vào ngày</SelectItem>
+					</SelectContent>
+				</Select>
+				{endType === "rounds" ? (
+					<div className="flex items-center gap-2">
+						<Input
+							aria-label="Số vòng"
+							type="number"
+							min={1}
+							max={MAX_PLAN_DAYS}
+							value={rounds}
+							onChange={(event) => setRounds(event.target.value)}
+							className="w-16"
+						/>
+						vòng
+					</div>
+				) : (
+					<Input
+						aria-label="Ngày kết thúc"
+						type="date"
+						min={from}
+						max={lastDay}
+						value={endDate}
+						onChange={(event) =>
+							setEnd({ selection, type: "date", date: event.target.value })
+						}
+						className="w-40"
+					/>
+				)}
 			</div>
-			<Button type="submit" className="ml-auto" disabled={!valid}>
+			<p className="min-w-0 flex-1 basis-56 text-sm text-muted-foreground">
+				{to === null || problem
+					? problem
+					: `Xếp ${daysBetween(from, to).length} ngày, đến hết ${formatDayAfter(to, from)}, thay cả những ngày đã có người.`}
+			</p>
+			<Button type="submit" className="ml-auto" disabled={problem !== null}>
 				Bắt đầu từ {formatDay(from)}
 			</Button>
-			<p className="w-full text-sm text-muted-foreground">
-				Xếp đến {formatDay(to)}, thay cả những ngày đã có người.
-			</p>
 		</form>
 	);
 }

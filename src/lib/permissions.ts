@@ -8,7 +8,11 @@
 export const ROLES = ["admin", "user"] as const;
 export type Role = (typeof ROLES)[number];
 
-export type Permission = "duty:view" | "duty:manage" | "users:manage";
+export type Permission =
+	| "duty:view"
+	| "duty:swap"
+	| "duty:manage"
+	| "users:manage";
 
 export const ROLE_LABELS: Record<Role, string> = {
 	admin: "Quản trị",
@@ -16,8 +20,8 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-	admin: ["duty:view", "duty:manage", "users:manage"],
-	user: ["duty:view"],
+	admin: ["duty:view", "duty:swap", "duty:manage", "users:manage"],
+	user: ["duty:view", "duty:swap"],
 };
 
 export const can = (role: Role, permission: Permission) =>

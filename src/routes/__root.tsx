@@ -29,6 +29,9 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				href: "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E",
 			},
 			{ rel: "stylesheet", href: appCss },
+			// iPhones only allow notifications for sites added to the home screen.
+			{ rel: "manifest", href: "/manifest.webmanifest" },
+			{ rel: "apple-touch-icon", href: "/icon-192.png" },
 		],
 	}),
 	shellComponent: RootDocument,

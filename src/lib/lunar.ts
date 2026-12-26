@@ -1,3 +1,5 @@
+import { formatDay, WEEKDAYS_LONG, weekdayIndex } from "./dates";
+
 /**
  * Âm lịch, the Vietnamese lunar calendar, using Hồ Ngọc Đức's method
  * (https://www.informatik.uni-leipzig.de/~duc/amlich/).
@@ -135,6 +137,10 @@ export const formatLunar = (lunar: LunarDate) =>
 	isTet(lunar)
 		? `Mùng ${lunar.day} Tết`
 		: `${lunar.day}/${lunar.month}${lunar.leap ? " nhuận" : ""}`;
+
+/** `Thứ bảy 26/12, âm lịch 18/11` */
+export const describeDay = (date: string) =>
+	`${WEEKDAYS_LONG[weekdayIndex(date)]} ${formatDay(date)}, âm lịch ${formatLunar(toLunar(date))}`;
 
 const MONTH_NAMES: Record<number, string> = { 1: "Giêng", 12: "Chạp" };
 

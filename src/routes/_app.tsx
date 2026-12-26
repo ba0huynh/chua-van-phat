@@ -1,4 +1,4 @@
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
 	createFileRoute,
 	Link,
@@ -7,11 +7,13 @@ import {
 	redirect,
 	useRouter,
 } from "@tanstack/react-router";
-
 import { Button } from "#/components/ui/button";
+import { useRefreshOnPush } from "#/hooks/use-refresh-on-push";
 import { APP_NAME } from "#/lib/app";
 import { can } from "#/lib/permissions";
-import { sessionQuery } from "#/lib/queries";
+import { forgetDevice } from "#/lib/push";
+import { sessionQuery, swapsQuery } from "#/lib/queries";
+import { needsMe } from "#/lib/swap";
 import { signOut } from "#/server/auth.functions";
 
 export const Route = createFileRoute("/_app")({
@@ -34,10 +36,13 @@ const navLink =
 function AppLayout() {
 	const { queryClient } = Route.useRouteContext();
 	const router = useRouter();
+	useRefreshOnPush();
 	// Refreshed when the window regains focus, so a changed role or an ended
 	// session shows up without reloading.
 	const { data: user } = useSuspenseQuery(sessionQuery);
+	const { data: swaps } = useQuery({ ...swapsQuery, enabled: user !== null });
 	if (!user) return <Navigate to="/login" />;
+	const waiting = swaps?.filter((swap) => needsMe(swap, user.id)).length ?? 0;
 
 	return (
 		<>
@@ -47,6 +52,15 @@ function AppLayout() {
 					<nav className="order-last flex w-full gap-6 sm:order-none sm:w-auto">
 						<Link to="/duty" className={navLink}>
 							Trực nhà
+						</Link>
+						<Link to="/swaps" className={navLink}>
+							Đổi ca
+							{waiting > 0 && (
+								<span className="ml-1.5 rounded-full bg-saffron px-1.5 text-xs font-semibold text-foreground tabular-nums">
+									{waiting}
+									<span className="sr-only"> việc cần bạn</span>
+								</span>
+							)}
 						</Link>
 						{can(user.role, "users:manage") && (
 							<Link to="/users" className={navLink}>
@@ -60,6 +74,8 @@ function AppLayout() {
 							size="sm"
 							variant="secondary"
 							onClick={async () => {
+								// The next person on this device must not get my reminders.
+								await forgetDevice().catch(console.error);
 								await signOut();
 								await router.navigate({ to: "/login" });
 								queryClient.clear();

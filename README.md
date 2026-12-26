@@ -32,6 +32,21 @@ bun run make-admin you@example.com
 
 Run a single replica: rate-limit counters are kept in memory.
 
+## Push notifications
+
+Members turn reminders on for each device from the duty page. Whoever is on duty is
+reminded at 18:00 the evening before and at 6:00 that morning, Vietnam time; change
+this in `src/server/reminders.server.ts`. The running server sends them itself, but
+never in development. Set the `FCM_*` variables to turn the feature on. The site must
+use HTTPS, and on iPhones it must first be added to the home screen.
+
+## Swapping duty days
+
+On the swap page (`/swaps`), a member asks for a swap, everyone not marked busy that day
+is notified, and helpers answer with a price. The steps are described in
+`src/lib/swap.ts`. The site only records what people confirm; it never sees the bank
+transfer itself.
+
 ## Roles and permissions
 
 Defined in `src/lib/permissions.ts`. Every server function that touches private data

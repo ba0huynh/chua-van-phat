@@ -17,7 +17,7 @@ const config = defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [
     devtools(),
-    nitro({ preset: 'bun', compressPublicAssets: true, rollupConfig: { external: [/^@sentry\//] } }),
+    nitro({ preset: 'bun', plugins: ['./src/server/reminders.plugin.ts'], compressPublicAssets: true, rollupConfig: { external: [/^@sentry\//] } }),
     tailwindcss(),
     tanstackStart(),
     viteReact(),

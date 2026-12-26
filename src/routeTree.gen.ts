@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as AuthRouteImport } from './routes/_auth'
 import { Route as AppDutyRouteImport } from './routes/_app/duty'
+import { Route as AppSwapsRouteImport } from './routes/_app/swaps'
 import { Route as AppUsersRouteImport } from './routes/_app/users'
 import { Route as AuthForgotPasswordRouteImport } from './routes/_auth/forgot-password'
 import { Route as AuthLoginRouteImport } from './routes/_auth/login'
@@ -35,6 +36,11 @@ const AuthRoute = AuthRouteImport.update({
 const AppDutyRoute = AppDutyRouteImport.update({
   id: '/duty',
   path: '/duty',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSwapsRoute = AppSwapsRouteImport.update({
+  id: '/swaps',
+  path: '/swaps',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUsersRoute = AppUsersRouteImport.update({
@@ -66,6 +72,7 @@ const AuthSignupRoute = AuthSignupRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/duty': typeof AppDutyRoute
+  '/swaps': typeof AppSwapsRoute
   '/users': typeof AppUsersRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
@@ -75,6 +82,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/duty': typeof AppDutyRoute
+  '/swaps': typeof AppSwapsRoute
   '/users': typeof AppUsersRoute
   '/forgot-password': typeof AuthForgotPasswordRoute
   '/login': typeof AuthLoginRoute
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/_auth': typeof AuthRouteWithChildren
   '/_app/duty': typeof AppDutyRoute
+  '/_app/swaps': typeof AppSwapsRoute
   '/_app/users': typeof AppUsersRoute
   '/_auth/forgot-password': typeof AuthForgotPasswordRoute
   '/_auth/login': typeof AuthLoginRoute
@@ -98,6 +107,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/duty'
+    | '/swaps'
     | '/users'
     | '/forgot-password'
     | '/login'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/duty'
+    | '/swaps'
     | '/users'
     | '/forgot-password'
     | '/login'
@@ -118,6 +129,7 @@ export interface FileRouteTypes {
     | '/_app'
     | '/_auth'
     | '/_app/duty'
+    | '/_app/swaps'
     | '/_app/users'
     | '/_auth/forgot-password'
     | '/_auth/login'
@@ -161,6 +173,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDutyRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/swaps': {
+      id: '/_app/swaps'
+      path: '/swaps'
+      fullPath: '/swaps'
+      preLoaderRoute: typeof AppSwapsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/users': {
       id: '/_app/users'
       path: '/users'
@@ -201,11 +220,13 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppDutyRoute: typeof AppDutyRoute
+  AppSwapsRoute: typeof AppSwapsRoute
   AppUsersRoute: typeof AppUsersRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppDutyRoute: AppDutyRoute,
+  AppSwapsRoute: AppSwapsRoute,
   AppUsersRoute: AppUsersRoute,
 }
 

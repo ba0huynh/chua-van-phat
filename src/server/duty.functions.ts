@@ -1,23 +1,38 @@
 import { createServerFn } from "@tanstack/react-start";
 import { and, asc, between, eq, gte, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { z } from "zod";
 
 import { db } from "#/db";
 import { dutyRotation, dutyShift, user } from "#/db/schema";
 import { isDay, isMonth, monthBounds, today } from "#/lib/dates";
-import { planDays } from "#/lib/duty-plan";
+import {
+	extendTurn,
+	MAX_EXTEND_DAYS,
+	MAX_PLAN_DAYS,
+	planDays,
+} from "#/lib/duty-plan";
 import { requirePermission } from "./session.server";
 
-const MAX_DAYS = 92;
 const MAX_PEOPLE = 200;
 
 const daySchema = z.string().refine(isDay, "Ngày không hợp lệ.");
 
-const shiftColumns = {
-	date: dutyShift.date,
-	userId: dutyShift.userId,
-	name: user.name,
-};
+function selectShifts() {
+	// In here, because top-level calls would end up in the browser bundle.
+	const previous = alias(user, "previous");
+	return db
+		.select({
+			date: dutyShift.date,
+			userId: dutyShift.userId,
+			name: user.name,
+			/** Who swapped this day away, if anyone. */
+			previousName: previous.name,
+		})
+		.from(dutyShift)
+		.innerJoin(user, eq(user.id, dutyShift.userId))
+		.leftJoin(previous, eq(previous.id, dutyShift.swappedFromId));
+}
 
 export const getDutyMonth = createServerFn({ method: "GET" })
 	.validator(
@@ -26,10 +41,7 @@ export const getDutyMonth = createServerFn({ method: "GET" })
 	.handler(async ({ data }) => {
 		await requirePermission("duty:view");
 		const { first, last } = monthBounds(data.month);
-		return db
-			.select(shiftColumns)
-			.from(dutyShift)
-			.innerJoin(user, eq(user.id, dutyShift.userId))
+		return selectShifts()
 			.where(between(dutyShift.date, first, last))
 			.orderBy(asc(dutyShift.date));
 	});
@@ -40,11 +52,7 @@ export const getDutySummary = createServerFn({ method: "GET" }).handler(
 		const me = await requirePermission("duty:view");
 		const now = today();
 		const [onDuty, myDays] = await Promise.all([
-			db
-				.select(shiftColumns)
-				.from(dutyShift)
-				.innerJoin(user, eq(user.id, dutyShift.userId))
-				.where(eq(dutyShift.date, now)),
+			selectShifts().where(eq(dutyShift.date, now)),
 			db
 				.select({ date: dutyShift.date })
 				.from(dutyShift)
@@ -102,6 +110,23 @@ export const saveDutyRotation = createServerFn({ method: "POST" })
 		});
 	});
 
+/** Puts people on duty on these days, replacing whoever was there. */
+const writeShifts = (
+	on: Pick<typeof db, "insert">,
+	days: { date: string; userId: string; swappedFromId?: string | null }[],
+) =>
+	on
+		.insert(dutyShift)
+		.values(days)
+		.onConflictDoUpdate({
+			target: dutyShift.date,
+			set: {
+				userId: sql`excluded.user_id`,
+				swappedFromId: sql`excluded.swapped_from_id`,
+				updatedAt: new Date(),
+			},
+		});
+
 /** Fills a range of days with people taking turns; see DutyPlan. */
 export const assignDuty = createServerFn({ method: "POST" })
 	.validator(
@@ -110,12 +135,12 @@ export const assignDuty = createServerFn({ method: "POST" })
 				from: daySchema,
 				to: daySchema,
 				people: z.array(z.uuid()).max(MAX_PEOPLE),
-				daysEach: z.number().int().min(1).max(MAX_DAYS),
 			})
 			.refine((v) => v.from <= v.to, "Ngày bắt đầu phải trước ngày kết thúc.")
 			.refine(
-				(v) => Date.parse(v.to) - Date.parse(v.from) < MAX_DAYS * 86_400_000,
-				`Mỗi lần chỉ phân công tối đa ${MAX_DAYS} ngày.`,
+				(v) =>
+					Date.parse(v.to) - Date.parse(v.from) < MAX_PLAN_DAYS * 86_400_000,
+				`Mỗi lần chỉ phân công tối đa ${MAX_PLAN_DAYS} ngày.`,
 			),
 	)
 	.handler(async ({ data }) => {
@@ -128,11 +153,49 @@ export const assignDuty = createServerFn({ method: "POST" })
 				.where(between(dutyShift.date, data.from, data.to));
 			return;
 		}
-		await db
-			.insert(dutyShift)
-			.values(days.map(({ date, person }) => ({ date, userId: person })))
-			.onConflictDoUpdate({
-				target: dutyShift.date,
-				set: { userId: sql`excluded.user_id`, updatedAt: new Date() },
-			});
+		await writeShifts(
+			db,
+			days.map(({ date, person }) => ({ date, userId: person })),
+		);
+	});
+
+/** Gives someone more days and moves the turns after them; see extendTurn. */
+export const extendDuty = createServerFn({ method: "POST" })
+	.validator(
+		z.object({
+			date: daySchema,
+			/** Who the admin saw on that day. */
+			userId: z.uuid(),
+			days: z.number().int().min(1).max(MAX_EXTEND_DAYS),
+		}),
+	)
+	.handler(async ({ data }) => {
+		await requirePermission("duty:manage");
+		await db.transaction(async (tx) => {
+			// Every later day may move, so no other change may land in between.
+			await tx.execute(
+				sql`lock table ${dutyShift} in share row exclusive mode`,
+			);
+			const rows = await tx
+				.select({
+					date: dutyShift.date,
+					userId: dutyShift.userId,
+					swappedFromId: dutyShift.swappedFromId,
+				})
+				.from(dutyShift)
+				.where(gte(dutyShift.date, data.date));
+			const roster = new Map(rows.map((row) => [row.date, row]));
+			if (roster.get(data.date)?.userId !== data.userId) {
+				throw new Error("Ngày này đã được phân công cho người khác.");
+			}
+			const { date, days, userId } = data;
+			const person = { date, userId, swappedFromId: null };
+			await writeShifts(
+				tx,
+				extendTurn(roster, { date, days, person }).map((moved) => ({
+					...moved.person,
+					date: moved.date,
+				})),
+			);
+		});
 	});

@@ -7,6 +7,13 @@ import {
 	getDutySummary,
 	listDutyMembers,
 } from "#/server/duty.functions";
+import { getPushConfig } from "#/server/push.functions";
+import {
+	getBusyDays,
+	getHelperQr,
+	getMyQr,
+	listSwaps,
+} from "#/server/swap.functions";
 import { listUsers } from "#/server/users.functions";
 
 export const sessionQuery = queryOptions({
@@ -46,3 +53,32 @@ export const usersQuery = queryOptions({
 	queryKey: ["users"],
 	queryFn: () => listUsers(),
 });
+
+export const pushConfigQuery = queryOptions({
+	queryKey: ["push-config"],
+	queryFn: () => getPushConfig(),
+	staleTime: Number.POSITIVE_INFINITY,
+});
+
+/** Polled, since other people move swaps forward. */
+export const swapsQuery = queryOptions({
+	queryKey: ["swaps"],
+	queryFn: () => listSwaps(),
+	refetchInterval: 30_000,
+});
+
+export const busyDaysQuery = queryOptions({
+	queryKey: ["busy-days"],
+	queryFn: () => getBusyDays(),
+});
+
+export const myQrQuery = queryOptions({
+	queryKey: ["my-qr"],
+	queryFn: () => getMyQr(),
+});
+
+export const helperQrQuery = (requestId: string, helperId: string | null) =>
+	queryOptions({
+		queryKey: ["helper-qr", requestId, helperId],
+		queryFn: () => getHelperQr({ data: { requestId } }),
+	});

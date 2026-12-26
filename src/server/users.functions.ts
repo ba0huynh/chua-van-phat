@@ -1,9 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
-import { asc, DrizzleQueryError, eq } from "drizzle-orm";
+import { and, asc, DrizzleQueryError, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "#/db";
-import { passwordReset, user } from "#/db/schema";
+import { passwordReset, swapRequest, user } from "#/db/schema";
 import { ROLES } from "#/lib/permissions";
 import { emailSchema, nameSchema, newPasswordSchema } from "#/lib/validation";
 import { hashPassword } from "./password.server";
@@ -103,5 +103,17 @@ export const deleteUser = createServerFn({ method: "POST" })
 		if (data.userId === me.id) {
 			throw new Error("Bạn không thể xóa chính mình.");
 		}
-		await db.delete(user).where(eq(user.id, data.userId));
+		await db.transaction(async (tx) => {
+			// Whoever had chosen them needs to choose someone else.
+			await tx
+				.update(swapRequest)
+				.set({ status: "open", helperId: null })
+				.where(
+					and(
+						eq(swapRequest.helperId, data.userId),
+						inArray(swapRequest.status, ["accepted", "paid"]),
+					),
+				);
+			await tx.delete(user).where(eq(user.id, data.userId));
+		});
 	});

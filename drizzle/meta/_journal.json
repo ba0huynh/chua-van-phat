@@ -15,6 +15,20 @@
       "when": 1798215501820,
       "tag": "0001_duty_rotation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798256161443,
+      "tag": "0002_push_notifications",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798256927332,
+      "tag": "0003_duty_swaps",
+      "breakpoints": true
     }
   ]
 }
