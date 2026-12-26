@@ -38,7 +38,7 @@ export function SwapBar({
 	const from = selection.from < today ? today : selection.from;
 	const { to } = selection;
 	const past = to < today;
-	const range = { from, to };
+	const upcoming = { from, to };
 	const allBusy =
 		!past && daysBetween(from, to).every((day) => isBusy(busy, day));
 
@@ -62,10 +62,22 @@ export function SwapBar({
 					<RequestForm date={from} onRequested={onRequested} />
 				)
 			) : allBusy ? (
-				<RemoveBusy range={range} busy={busy} onChange={onChangeBusy} />
+				<RemoveBusy range={upcoming} busy={busy} onChange={onChangeBusy} />
 			) : (
 				// Starts over for other days, so its end date fits them.
-				<AddBusy key={to} range={range} onChange={onChangeBusy} />
+				// Keeps the full selection so a weekly rule keeps all chosen weekdays;
+				// past days are dropped when saving a one-off busy range.
+				<AddBusy
+					key={to}
+					range={selection}
+					onChange={(change) =>
+						onChangeBusy(
+							change.type === "add" && !change.repeat
+								? { ...change, from }
+								: change,
+						)
+					}
+				/>
 			)}
 		</SelectionPanel>
 	);

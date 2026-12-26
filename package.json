@@ -19,7 +19,8 @@
     "db:pull": "drizzle-kit pull",
     "db:studio": "drizzle-kit studio",
     "make-admin": "bun scripts/make-admin.ts",
-    "build:scripts": "bun build scripts/migrate.ts scripts/make-admin.ts --target=bun --outdir=dist-scripts",
+    "remove-admin": "bun scripts/remove-admin.ts",
+    "build:scripts": "bun build scripts/migrate.ts scripts/make-admin.ts scripts/remove-admin.ts --target=bun --outdir=dist-scripts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
