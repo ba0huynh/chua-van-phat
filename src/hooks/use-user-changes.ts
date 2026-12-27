@@ -9,7 +9,7 @@ import type { Role } from "#/lib/permissions";
 import {
 	dutyKey,
 	dutyMembersQuery,
-	dutyRotationQuery,
+	dutyRotationKey,
 	sessionQuery,
 	usersQuery,
 } from "#/lib/queries";
@@ -88,7 +88,7 @@ export function useUserChange() {
 				queryClient.invalidateQueries({ queryKey: usersQuery.queryKey }),
 				queryClient.invalidateQueries({ queryKey: dutyMembersQuery.queryKey }),
 				queryClient.invalidateQueries({
-					queryKey: dutyRotationQuery.queryKey,
+					queryKey: dutyRotationKey,
 				}),
 				// The header shows the signed-in person's own name.
 				change.type === "update" &&

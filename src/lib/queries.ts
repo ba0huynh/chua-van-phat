@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import { DEFAULT_DUTY_TYPE, type DutyType } from "#/lib/duty";
 import { getSessionUser, listUnlinkedPeople } from "#/server/auth.functions";
 import {
 	getDutyMonth,
@@ -33,27 +34,33 @@ export const unlinkedPeopleQuery = queryOptions({
 
 /** Prefix shared by everything that changes when duty days are reassigned. */
 export const dutyKey = ["duty"] as const;
+export const dutyRotationKey = ["duty-rotation"] as const;
 
-export const dutyMonthQuery = (month: string) =>
+export const dutyMonthQuery = (
+	month: string,
+	type: DutyType = DEFAULT_DUTY_TYPE,
+) =>
 	queryOptions({
-		queryKey: [...dutyKey, "month", month],
-		queryFn: () => getDutyMonth({ data: { month } }),
+		queryKey: [...dutyKey, type, "month", month],
+		queryFn: () => getDutyMonth({ data: { month, type } }),
 	});
 
-export const dutySummaryQuery = queryOptions({
-	queryKey: [...dutyKey, "summary"],
-	queryFn: () => getDutySummary(),
-});
+export const dutySummaryQuery = (type: DutyType = DEFAULT_DUTY_TYPE) =>
+	queryOptions({
+		queryKey: [...dutyKey, type, "summary"],
+		queryFn: () => getDutySummary({ data: { type } }),
+	});
 
 export const dutyMembersQuery = queryOptions({
 	queryKey: ["duty-members"],
 	queryFn: () => listDutyMembers(),
 });
 
-export const dutyRotationQuery = queryOptions({
-	queryKey: ["duty-rotation"],
-	queryFn: () => getDutyRotation(),
-});
+export const dutyRotationQuery = (type: DutyType = DEFAULT_DUTY_TYPE) =>
+	queryOptions({
+		queryKey: [...dutyRotationKey, type],
+		queryFn: () => getDutyRotation({ data: { type } }),
+	});
 
 export const usersQuery = queryOptions({
 	queryKey: ["users"],

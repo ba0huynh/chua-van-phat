@@ -32,19 +32,21 @@ export function CalendarHeader({
 				<Button asChild variant="outline" size="icon">
 					<Link
 						to={to}
-						search={{ month: shiftMonth(month, -1) }}
+						search={(prev) => ({ ...prev, month: shiftMonth(month, -1) })}
 						aria-label="Tháng trước"
 					>
 						<ChevronLeftIcon />
 					</Link>
 				</Button>
 				<Button asChild variant="outline">
-					<Link to={to}>Tháng này</Link>
+					<Link to={to} search={(prev) => ({ ...prev, month: undefined })}>
+						Tháng này
+					</Link>
 				</Button>
 				<Button asChild variant="outline" size="icon">
 					<Link
 						to={to}
-						search={{ month: shiftMonth(month, 1) }}
+						search={(prev) => ({ ...prev, month: shiftMonth(month, 1) })}
 						aria-label="Tháng sau"
 					>
 						<ChevronRightIcon />

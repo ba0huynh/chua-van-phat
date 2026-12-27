@@ -6,21 +6,29 @@ export const MAX_PLAN_DAYS = 366;
 /** The most days a turn can be extended by in one go. */
 export const MAX_EXTEND_DAYS = 31;
 
+/** The most empty days that can be left between consecutive turns. */
+export const MAX_GAP_DAYS = 30;
+
 export interface DutyPlan<Person> {
 	from: string;
 	to: string;
 	/** Take turns in this order, starting over at the end. Empty clears the days. */
 	people: Person[];
+	/** Empty days left between turns (0 = every day). */
+	gap?: number;
 }
 
 /** Shared by the server and the optimistic UI, so both give the same roster. */
 export function planDays<Person>(plan: DutyPlan<Person>) {
-	const { from, to, people } = plan;
+	const { from, to, people, gap = 0 } = plan;
 	if (people.length === 0) return [];
-	return daysBetween(from, to).map((date, i) => ({
-		date,
-		person: people[i % people.length],
-	}));
+	const step = gap + 1;
+	const all = daysBetween(from, to);
+	const planned: { date: string; person: Person }[] = [];
+	for (let i = 0, turn = 0; i < all.length; i += step, turn++) {
+		planned.push({ date: all[i], person: people[turn % people.length] });
+	}
+	return planned;
 }
 
 /**

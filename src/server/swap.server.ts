@@ -86,7 +86,7 @@ export async function stillOnDuty(tx: Tx, date: string, userId: string) {
 	const [shift] = await tx
 		.select({ userId: dutyShift.userId })
 		.from(dutyShift)
-		.where(eq(dutyShift.date, date))
+		.where(and(eq(dutyShift.type, "house"), eq(dutyShift.date, date)))
 		.for("update");
 	return shift?.userId === userId;
 }

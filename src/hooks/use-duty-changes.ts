@@ -6,6 +6,7 @@ import {
 import { useState } from "react";
 
 import type { Shift } from "#/components/duty-calendar";
+import type { DutyType } from "#/lib/duty";
 import { type DutyPlan, extendTurn, planDays } from "#/lib/duty-plan";
 import { dutyKey } from "#/lib/queries";
 import {
@@ -19,8 +20,14 @@ export interface Person {
 	name: string;
 }
 
-type Assign = { type: "assign" } & DutyPlan<Person>;
-type Extend = { type: "extend"; date: string; person: Person; days: number };
+type Assign = { type: "assign"; dutyType: DutyType } & DutyPlan<Person>;
+type Extend = {
+	type: "extend";
+	dutyType: DutyType;
+	date: string;
+	person: Person;
+	days: number;
+};
 export type DutyChange = Assign | Extend;
 
 type DutySummary = Awaited<ReturnType<typeof getDutySummary>>;
@@ -29,11 +36,21 @@ const mutationKey = ["duty-change"];
 
 function saveChange(change: DutyChange) {
 	if (change.type === "extend") {
-		const { date, person, days } = change;
-		return extendDuty({ data: { date, userId: person.id, days } });
+		const { dutyType, date, person, days } = change;
+		return extendDuty({
+			data: { type: dutyType, date, userId: person.id, days },
+		});
 	}
-	const { from, to, people } = change;
-	return assignDuty({ data: { from, to, people: people.map(({ id }) => id) } });
+	const { dutyType, from, to, people, gap = 0 } = change;
+	return assignDuty({
+		data: {
+			type: dutyType,
+			from,
+			to,
+			people: people.map(({ id }) => id),
+			gap,
+		},
+	});
 }
 
 /**
@@ -93,43 +110,49 @@ function applyExtend(shifts: Shift[], month: string, change: Extend): Shift[] {
 export function applyToMonth(
 	shifts: Shift[],
 	month: string,
+	dutyType: DutyType,
 	changes: DutyChange[],
 ): Shift[] {
-	return changes.reduce((current, change) => {
-		if (change.type === "extend") return applyExtend(current, month, change);
-		const kept = current.filter((shift) => !covers(change, shift.date));
-		const added = planDays(change)
-			.filter(({ date }) => date.startsWith(month))
-			.map(({ date, person }) => newShift(date, person));
-		return [...kept, ...added];
-	}, shifts);
+	return changes
+		.filter((change) => change.dutyType === dutyType)
+		.reduce((current, change) => {
+			if (change.type === "extend") return applyExtend(current, month, change);
+			const kept = current.filter((shift) => !covers(change, shift.date));
+			const added = planDays(change)
+				.filter(({ date }) => date.startsWith(month))
+				.map(({ date, person }) => newShift(date, person));
+			return [...kept, ...added];
+		}, shifts);
 }
 
 export function applyToSummary(
 	summary: DutySummary,
 	/** Null when nobody is signed in. */
 	myId: string | null,
+	dutyType: DutyType,
 	changes: DutyChange[],
 ): DutySummary {
-	return changes.reduce((current, change) => {
-		// Needs the whole roster, so this one waits for the save.
-		if (change.type === "extend") return current;
-		const { today } = current;
-		const days = planDays(change);
-		const onDuty = days.find(({ date }) => date === today);
-		return {
-			today,
-			onDuty: covers(change, today)
-				? onDuty
-					? newShift(today, onDuty.person)
-					: null
-				: current.onDuty,
-			myDays: [
-				...current.myDays.filter((day) => !covers(change, day)),
-				...days
-					.filter(({ date, person }) => person.id === myId && date >= today)
-					.map(({ date }) => date),
-			].sort(),
-		};
-	}, summary);
+	return changes
+		.filter((change) => change.dutyType === dutyType)
+		.reduce((current, change) => {
+			// Needs the whole roster, so this one waits for the save.
+			if (change.type === "extend") return current;
+			const { today } = current;
+			const days = planDays(change);
+			const onDuty = days.find(({ date }) => date === today);
+			return {
+				today,
+				onDuty: covers(change, today)
+					? onDuty
+						? newShift(today, onDuty.person)
+						: null
+					: current.onDuty,
+				myDays: [
+					...current.myDays.filter((day) => !covers(change, day)),
+					...days
+						.filter(({ date, person }) => person.id === myId && date >= today)
+						.map(({ date }) => date),
+				].sort(),
+			};
+		}, summary);
 }

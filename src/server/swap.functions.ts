@@ -277,7 +277,10 @@ export const listSwaps = createServerFn({ method: "GET" }).handler(async () => {
 		.from(swapRequest)
 		.innerJoin(requester, eq(requester.id, swapRequest.requesterId))
 		.leftJoin(helper, eq(helper.id, swapRequest.helperId))
-		.leftJoin(dutyShift, eq(dutyShift.date, swapRequest.date))
+		.leftJoin(
+			dutyShift,
+			and(eq(dutyShift.type, "house"), eq(dutyShift.date, swapRequest.date)),
+		)
 		.where(
 			and(
 				inArray(swapRequest.status, ["open", "accepted", "paid"]),
@@ -578,7 +581,7 @@ export const confirmPayment = createServerFn({ method: "POST" })
 			await tx
 				.update(dutyShift)
 				.set({ userId: me.id, swappedFromId: requesterId })
-				.where(eq(dutyShift.date, date));
+				.where(and(eq(dutyShift.type, "house"), eq(dutyShift.date, date)));
 			await tx
 				.update(swapRequest)
 				.set({ status: "done" })

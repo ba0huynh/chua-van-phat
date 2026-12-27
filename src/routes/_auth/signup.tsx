@@ -90,7 +90,7 @@ function SignupPage() {
 						name="name"
 						autoComplete="name"
 						maxLength={80}
-						hint="Tên này hiện trên lịch trực nhà."
+						hint="Tên này hiện trên lịch làm."
 					/>
 				)}
 				<Field label="Email" name="email" type="email" autoComplete="email" />

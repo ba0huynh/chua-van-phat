@@ -43,6 +43,13 @@
       "when": 1798294829884,
       "tag": "0005_weekly_busy_days",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798298637798,
+      "tag": "0006_duty_types",
+      "breakpoints": true
     }
   ]
 }

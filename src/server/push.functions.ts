@@ -37,7 +37,7 @@ export const savePushDevice = createServerFn({ method: "POST" })
 		try {
 			await sendPush([me.id], {
 				title: "Đã bật thông báo",
-				body: "Bạn sẽ được nhắc tối hôm trước và sáng ngày trực nhà.",
+				body: "Bạn sẽ được nhắc tối hôm trước và sáng ngày đến lượt.",
 				path: "/duty",
 			});
 		} catch (error) {

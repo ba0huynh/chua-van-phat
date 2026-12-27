@@ -12,6 +12,7 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 
+import { DUTY_TYPES } from "../lib/duty";
 import { ROLES } from "../lib/permissions";
 import { SWAP_STATUSES } from "../lib/swap";
 
@@ -79,11 +80,12 @@ export const passwordReset = pgTable("password_reset", {
 	expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
-/** Trực nhà: one person is on duty per day. A day without a row is unassigned. */
+/** Lịch làm: one person per duty type per day. A day without a row is unassigned. */
 export const dutyShift = pgTable(
 	"duty_shift",
 	{
-		date: date({ mode: "string" }).primaryKey(),
+		type: text({ enum: DUTY_TYPES }).default("house").notNull(),
+		date: date({ mode: "string" }).notNull(),
 		userId: uuid("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
@@ -93,7 +95,10 @@ export const dutyShift = pgTable(
 		}),
 		...timestamps,
 	},
-	(t) => [index("duty_shift_user_id_date_idx").on(t.userId, t.date)],
+	(t) => [
+		primaryKey({ columns: [t.type, t.date] }),
+		index("duty_shift_type_user_id_date_idx").on(t.type, t.userId, t.date),
+	],
 );
 
 /** A browser that asked for push notifications, and whose it is. */
@@ -114,22 +119,28 @@ export const pushDevice = pgTable(
 export const dutyReminder = pgTable(
 	"duty_reminder",
 	{
+		type: text({ enum: DUTY_TYPES }).default("house").notNull(),
 		date: date({ mode: "string" }).notNull(),
 		kind: text({ enum: ["evening-before", "morning"] }).notNull(),
 		userId: uuid("user_id")
 			.notNull()
 			.references(() => user.id, { onDelete: "cascade" }),
 	},
-	(t) => [primaryKey({ columns: [t.date, t.kind, t.userId] })],
+	(t) => [primaryKey({ columns: [t.type, t.date, t.kind, t.userId] })],
 );
 
-/** The order people take turns in when the roster is filled by rotation. */
-export const dutyRotation = pgTable("duty_rotation", {
-	userId: uuid("user_id")
-		.primaryKey()
-		.references(() => user.id, { onDelete: "cascade" }),
-	position: integer().notNull(),
-});
+/** The order people take turns in when a duty roster is filled by rotation. */
+export const dutyRotation = pgTable(
+	"duty_rotation",
+	{
+		type: text({ enum: DUTY_TYPES }).default("house").notNull(),
+		userId: uuid("user_id")
+			.notNull()
+			.references(() => user.id, { onDelete: "cascade" }),
+		position: integer().notNull(),
+	},
+	(t) => [primaryKey({ columns: [t.type, t.userId] })],
+);
 
 /** Days someone cannot stand in for others. */
 export const busyDay = pgTable(

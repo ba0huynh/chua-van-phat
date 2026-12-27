@@ -17,7 +17,7 @@ function AuthLayout() {
 					<Outlet />
 					<p className="mt-6 text-sm">
 						<Link to="/duty" className="underline underline-offset-4">
-							Xem lịch trực nhà
+							Xem lịch làm
 						</Link>
 					</p>
 				</div>

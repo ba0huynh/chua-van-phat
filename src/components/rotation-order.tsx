@@ -32,16 +32,19 @@ import {
 } from "#/components/ui/select";
 import type { Person } from "#/hooks/use-duty-changes";
 import type { useRotation } from "#/hooks/use-rotation";
+import { DUTY_TYPE_INFO, type DutyType } from "#/lib/duty";
 import { dutyMembersQuery } from "#/lib/queries";
 import { cn } from "#/lib/utils";
 
 /** The list people take turns from. Drag to reorder, or use the keyboard. */
 export function RotationOrder({
+	type,
 	order,
 	changeOrder,
 	loadFailed,
 	saveFailed,
-}: ReturnType<typeof useRotation>) {
+}: { type: DutyType } & ReturnType<typeof useRotation>) {
+	const info = DUTY_TYPE_INFO[type];
 	const { data: members = [] } = useQuery(dutyMembersQuery);
 	const sensors = useSensors(
 		// A small distance or delay keeps clicks and touch scrolling working.
@@ -85,20 +88,20 @@ export function RotationOrder({
 	return (
 		<section aria-labelledby="rotation-title" className="min-w-0">
 			<h2 id="rotation-title" className="font-semibold">
-				Thứ tự trực
+				Thứ tự {info.action}
 			</h2>
 			<p className="mt-1 text-sm text-muted-foreground">
 				{order?.length === 0
-					? "Chưa có ai. Thêm những người sẽ thay phiên nhau trực."
+					? `Chưa có ai. Thêm những người sẽ thay phiên nhau ${info.action}.`
 					: "Kéo để đổi thứ tự. Hết danh sách thì quay lại người đầu."}
 			</p>
 			<FormError>
-				{loadFailed && !order && "Không tải được thứ tự trực."}
+				{loadFailed && !order && "Không tải được thứ tự."}
 				{saveFailed && "Không lưu được, thứ tự đã trả lại như cũ."}
 			</FormError>
 
 			<DndContext
-				id="rotation"
+				id={`rotation-${type}`}
 				sensors={sensors}
 				collisionDetection={closestCenter}
 				onDragEnd={onDragEnd}

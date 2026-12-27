@@ -53,7 +53,7 @@ function AppLayout() {
 						<nav data-tab-bar className={nav}>
 							<Link to="/duty" className={navLink}>
 								<CalendarDaysIcon className={navIcon} />
-								Trực nhà
+								Lịch làm
 							</Link>
 							<Link to="/swaps" className={navLink}>
 								<ArrowLeftRightIcon className={navIcon} />

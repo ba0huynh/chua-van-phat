@@ -10,11 +10,13 @@ import { cn } from "#/lib/utils";
 
 /** Today, as a leaf of a lịch bloc (the tear-off calendar found in every home). */
 export function TodayLeaf({
+	label,
 	today,
 	name,
 	previousName,
 	isMe,
 }: {
+	label: string;
 	today: string;
 	name: string | null;
 	previousName: string | null;
@@ -54,7 +56,7 @@ export function TodayLeaf({
 					isMe && "bg-saffron-soft",
 				)}
 			>
-				<p className="text-sm text-muted-foreground">Trực nhà hôm nay</p>
+				<p className="text-sm text-muted-foreground">{label}</p>
 				{previousName && (
 					<p className="mt-1 text-sm break-words">{previousName} →</p>
 				)}
